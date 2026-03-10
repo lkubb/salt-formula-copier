@@ -32,6 +32,9 @@ PROJECT_ROOT_DIR = Path(docs_basepath).parent
 addtl_paths = (
 {!- if extmods !}
     "../",
+{!-   if "util" in extmods !}
+    "../_utils",  # custom utilities are imported directly in modules
+{!-   endif !}
 {!- endif !}
     "_ext",  # custom Sphinx extensions
 )
