@@ -68,7 +68,7 @@ def install(name, user=None):
 
     e = _which(user)
 
-    return not __salt__["cmd.retcode"]("{} install '{}'".format(e, name), runas=user)
+    return not __salt__["cmd.retcode"](f"{e} install '{name}'", runas=user)
 
 
 def remove(name, user=None):
@@ -91,7 +91,7 @@ def remove(name, user=None):
 
     e = _which(user)
 
-    return not __salt__["cmd.retcode"]("{} uninstall '{}'".format(e, name), runas=user)
+    return not __salt__["cmd.retcode"](f"{e} uninstall '{name}'", runas=user)
 
 
 def upgrade(name, user=None):
@@ -114,14 +114,14 @@ def upgrade(name, user=None):
 
     e = _which(user)
 
-    return not __salt__["cmd.retcode"]("{} upgrade '{}'".format(e, name), runas=user)
+    return not __salt__["cmd.retcode"](f"{e} upgrade '{name}'", runas=user)
 
 
 def _list_installed(user=None):
     e = _which(user)
     try:
         out = json.loads(
-            __salt__["cmd.run_stdout"]("{} list".format(e), runas=user, raise_err=True)
+            __salt__["cmd.run_stdout"](f"{e} list", runas=user, raise_err=True)
         )
     except json.JSONDecodeError as e:
         raise CommandExecutionError(str(e))

@@ -1,8 +1,7 @@
 ---
 pkg:
   type: str
-  help: >
-    The name of the package to install. Leave empty to skip.
+  help: Name of the package to install.
   placeholder: '{= "git" if flavor == "app" else "gitea" =}'
   default: '{= service_abbr =}'
   when: '{= flavor in ["general", "app"] =}'

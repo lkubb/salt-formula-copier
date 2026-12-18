@@ -1,6 +1,8 @@
 # Configuration
+{!- if final_settings !}
 
 {= final_settings | myst_with_descriptions(final_descriptions) =}
+{!- endif !}
 {!- if flavor == "app" and final_user_settings !}
 
 # User configuration

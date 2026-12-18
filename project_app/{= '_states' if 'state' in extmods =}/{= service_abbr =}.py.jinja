@@ -37,10 +37,10 @@ def installed(name, user=None):
             ret["comment"] = "Program is already installed with {= service_abbr =}."
         elif __opts__["test"]:
             ret["result"] = None
-            ret[
-                "comment"
-            ] = "Program '{}' would have been installed for user '{}'.".format(
-                name, user
+            ret["comment"] = (
+                "Program '{}' would have been installed for user '{}'.".format(
+                    name, user
+                )
             )
             ret["changes"] = {"installed": name}
         elif __salt__["{= service_abbr =}.install"](name, user):
@@ -76,10 +76,10 @@ def latest(name, user=None):
         if __salt__["{= service_abbr =}.is_installed"](name, user):
             if __opts__["test"]:
                 ret["result"] = None
-                ret[
-                    "comment"
-                ] = "Program '{}' would have been upgraded for user '{}'.".format(
-                    name, user
+                ret["comment"] = (
+                    "Program '{}' would have been upgraded for user '{}'.".format(
+                        name, user
+                    )
                 )
                 ret["changes"] = {"installed": name}
             elif __salt__["{= service_abbr =}.upgrade"](name, user):
@@ -92,10 +92,10 @@ def latest(name, user=None):
                 ret["comment"] = "Something went wrong while calling {= service_abbr =}."
         elif __opts__["test"]:
             ret["result"] = None
-            ret[
-                "comment"
-            ] = "Program '{}' would have been installed for user '{}'.".format(
-                name, user
+            ret["comment"] = (
+                "Program '{}' would have been installed for user '{}'.".format(
+                    name, user
+                )
             )
             ret["changes"] = {"installed": name}
         elif __salt__["{= service_abbr =}.install"](name, user):
@@ -134,9 +134,9 @@ def absent(name, user=None):
             ret["comment"] = "Program is already absent from {= service_abbr =}."
         elif __opts__["test"]:
             ret["result"] = None
-            ret[
-                "comment"
-            ] = "Program '{}' would have been removed for user '{}'.".format(name, user)
+            ret["comment"] = (
+                f"Program '{name}' would have been removed for user '{user}'."
+            )
             ret["changes"] = {"removed": name}
         elif __salt__["{= service_abbr =}.remove"](name, user):
             ret["comment"] = "Program '{}' was removed for user '{}'.".format(

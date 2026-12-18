@@ -30,7 +30,7 @@ default_lookup:
     pkg:
       name: {= pkg | yaml =}
     {!-   if needs_repo !}
-      enable_repo:
+      enablerepo:
         - stable
     {!-   endif !}
     rootgroup: root

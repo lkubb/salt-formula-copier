@@ -32,24 +32,22 @@ It is part of the :ref:`tool suite <toolsuite>`, which follows a common configur
 {!- if extmods !}
 
 .. toctree::
-  :maxdepth: 2
-  :caption: Provided Modules
-  :hidden:
-
-  {!   for loader in extmods -!}
-{!-     if loader == "execution" !}
-{!-       set loader = "module" !}
-{!-     endif !}
-  extmods/{= loader.rstrip("s") + ("" if loader in singular_loader_dirs else "s") =}/index
-{!-   endfor !}
+   :maxdepth: 2
+   :caption: Provided Modules
+   :hidden:
+{! for loader in extmods !}
+{!-   if loader == "execution" !}
+{!-     set loader = "module" !}
+{!-   endif !}
+   extmods/{= loader.rstrip("s") + ("" if loader in singular_loader_dirs else "s") =}/index
+{!- endfor !}
 {!- endif !}
 
 .. toctree::
    :maxdepth: 2
    :caption: Guides
    :hidden:
-
-  {! if flavor == "app" -!}
+{! if flavor == "app" !}
    topics/toolsuite
 {!- endif !}
    topics/map.jinja
