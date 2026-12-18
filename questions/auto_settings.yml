@@ -35,11 +35,11 @@ default_lookup:
     {!-   endif !}
     rootgroup: root
     paths:
-      confdir: {= default_confdir =}
-      conffile: {= default_conffile =}
+      confdir: {= default_confdir | yaml =}
+      conffile: {= default_conffile | yaml =}
     {!-   if needs_xdg_help or has_xdg !}
-      xdg_dirname: {= xdg_dirname =}
-      xdg_conffile: {= xdg_conffile =}
+      xdg_dirname: {= xdg_dirname | yaml =}
+      xdg_conffile: {= xdg_conffile | yaml =}
     {!-   endif !}
     {!-   if has_service !}
     service:
