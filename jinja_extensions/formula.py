@@ -42,8 +42,7 @@ def dump_yaml(data, flow_style=False, indent=0, sort_keys=False):
         canonical=False,
         sort_keys=sort_keys,
     )
-    if ret.endswith("...\n"):
-        ret = ret[:-4]
+    ret = ret.removesuffix("...\n")
     return ret.strip()
 
 
@@ -78,7 +77,7 @@ def update(dest, upd, recursive_update=True, merge_lists=False):
     if any(not isinstance(data, Mapping) for data in (dest, upd)):
         raise TypeError("Cannot update using non-dict types")
     updkeys = list(upd)
-    if not set(list(dest)) & set(updkeys):
+    if not set(dest) & set(updkeys):
         recursive_update = False
     if recursive_update:
         for key in updkeys:
@@ -126,7 +125,7 @@ def traverse(data, key, default=None, *, delimiter=":"):
                 return default
         else:
             try:
-                ptr = ptr[each]
+                ptr = ptr[item]
             except (KeyError, TypeError):
                 return default
     return ptr
@@ -372,9 +371,9 @@ def yaml_with_descriptions(
                     extra_header = extra_header.splitlines()
                 add_lines(*extra_header, cur_prefix=prefix)
             elif val:
-                add_lines("", f"### More configuration", cur_prefix=prefix)
+                add_lines("", "### More configuration", cur_prefix=prefix)
             else:
-                add_lines(f"### Possible configuration", cur_prefix=prefix)
+                add_lines("### Possible configuration", cur_prefix=prefix)
             lines.extend(
                 yaml_with_descriptions(
                     meta["extra_config"],
@@ -512,7 +511,7 @@ def myst_with_descriptions(
             lines.extend(
                 [indent * " " + f":::{{{config_role}}} {path}", indent * " " + ":::"]
             )
-            lines.extend([indent * " " + f":::{{cssclass}} conf", indent * " " + ":::"])
+            lines.extend([indent * " " + ":::{{cssclass}} conf", indent * " " + ":::"])
         if use_heading:
             lines.append((len(prefix) + 1 + increase_heading) * "#" + f" `{key}`")
         elif desc_lines or val:
