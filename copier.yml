@@ -161,10 +161,14 @@ settings_descriptions:
   type: yaml
   multiline: true
   default: |
+    {!- if settings !}
     {!- for flattened in settings | flatten_dict(include_intermediates=True) !}
     {= flattened =}:
       desc: ''
     {!- endfor !}
+    {!- else !}
+    {}
+    {!- endif !}
 
   help: >
     Description of `settings` values, keys are flattened, values config for doc dump.

@@ -20,86 +20,11 @@ tool_global:
 
       # The following is global configuration for the user named `user`.
     user:
-
-{!- if has_xdg !}
-
-        # Force the usage of XDG directories for this user.
-      xdg: true
-{!- endif !}
-
-{!- if has_completions !}
-
-        # Put shell completions into this directory, relative to user home.
-      completions: '.config/zsh/completions'
-{!- endif !}
-
-{!- if has_configsync !}
-
-        # Sync this user's config from a dotfiles repo.
-        # The available paths and their priority can be found in the
-        # rendered `config/sync.sls` file.
-        # Note that for user matching to work, you need to install `saltext-formula`.
-        # Overview in descending priority:
-        # salt://dotconfig/id/<minion_id>/users/<user>/{= xdg_dirname =}
-        # salt://dotconfig/id/<minion_id>/{= xdg_dirname =}
-        # salt://dotconfig/roles/<each custom `role` config>/users/{= xdg_dirname =}
-        # salt://dotconfig/roles/<each custom `role` config>/{= xdg_dirname =}
-        # salt://dotconfig/os_family/<os_family>/users/<user>/{= xdg_dirname =}
-        # salt://dotconfig/os_family/<os_family>/{= xdg_dirname =}
-        # salt://dotconfig/users/<user>/{= xdg_dirname =}
-        # salt://dotconfig/default/{= xdg_dirname =}
-      dotconfig:              # can be bool or mapping
-        file_mode: '0600'     # default: keep destination or salt umask (new)
-        dir_mode: '0700'      # default: 0700
-        clean: false          # delete files in target. default: false
-{!- endif !}
-
-        # Persist environment variables used by this formula for this
-        # user to this file (will be appended to a file relative to $HOME)
-      persistenv: '.config/zsh/zshenv'
-
-        # Add runcom hooks specific to this formula to this file
-        # for this user (will be appended to a file relative to $HOME)
-      rchook: '.config/zsh/zshrc'
-
-{!- if user_settings !}
-
-        # This user's configuration for this formula. Will be overridden by
-        # user-specific configuration in `{= state_root =}:users`.
-        # Set this to `false` to disable configuration for this user.
-      {= abbr_pysafe =}:
-        {= user_settings | yaml(False) | indent(8) =}
-{!- endif !}
+      {= final_user_settings | yaml_with_descriptions(final_user_descriptions, extra_comment_indent=2) | indent(6) =}
 
 {= state_root =}:
 
-    # Specify an explicit version (works on most Linux distributions) or
-    # keep the packages updated to their latest version on subsequent runs
-    # by leaving version empty or setting it to 'latest'
-    # (again for Linux, brew does that anyways).
-  version: latest
-
-{!- if settings !}
-  {= settings | yaml(False) | indent(2) =}
-{!- endif !}
-
-{!- if user_settings !}
-
-    # Default formula configuration for all users.
-  defaults:
-    {= user_settings | first =}: default value for all users
-{!- endif !}
-
-    # User configuration can also be specified here in
-    # `{= state_root =}:users`. It will override
-    # configuration sourced from `tool_global:users`.
-  users:
-    user:
-      persistenv: '.bash_profile'
-{!- if user_settings !}
-      {= abbr_pysafe =}:
-        {= user_settings | first =}: this overrides config from tool_globl:users
-{!- endif !}
+  {= final_settings | yaml_with_descriptions(final_descriptions, extra_comment_indent=2) | indent(2) =}
 
 ######################################################################
 # The following settings define default values for this formula,
@@ -107,32 +32,7 @@ tool_global:
 # in most cases. For a full overview, see the different files
 # in `parameters`.
 ######################################################################
-  lookup:
-    pkg:
-      name: {= pkg =}
-{!- if "pkg" in lookup !}
-      {= lookup.pkg | yaml(False) | indent(6) =}
-{!- endif !}
-{!- if needs_repo !}
-      enable_repo:
-        - stable
-{!- endif !}
-    rootgroup: root
-    paths:
-      confdir: '{= default_confdir =}'
-      conffile: '{= default_conffile =}'
-{!- if needs_xdg_help or has_xdg !}
-      xdg_dirname: '{= xdg_dirname =}'
-      xdg_conffile: '{= xdg_conffile =}'
-{!- endif !}
-{!- if "paths" in lookup !}
-      {= lookup.paths | yaml(False) | indent(6) =}
-{!- endif !}
-{!- for var, val in lookup.items() !}
-{!-   if var not in ["pkg", "service", "paths"] !}
-    {= {var: val} | yaml(False) | indent(4) =}
-{!-   endif !}
-{!- endfor !}
+  {= {"lookup": final_lookup} | yaml_with_descriptions(final_descriptions, extra_comment_indent=2) | indent(2) =}
 
 ######################################################################
 # The following settings influence which source paths are considered

@@ -54,52 +54,7 @@ The following shows an example of ``{= state_root =}`` per-user configuration. I
 .. code-block:: yaml
 
   user:
-{!- if has_xdg !}
-
-      # Force the usage of XDG directories for this user.
-    xdg: true
-{!- endif !}
-
-{!- if has_completions !}
-
-      # Put shell completions into this directory, relative to user home.
-    completions: '.config/zsh/completions'
-{!- endif !}
-
-{!- if has_configsync !}
-
-      # Sync this user's config from a dotfiles repo.
-      # The available paths and their priority can be found in the
-      # rendered `config/sync.sls` file (currently, @TODO docs).
-      # Overview in descending priority:
-      # salt://dotconfig/<minion_id>/<user>/{= xdg_dirname =}
-      # salt://dotconfig/<minion_id>/{= xdg_dirname =}
-      # salt://dotconfig/<os_family>/<user>/{= xdg_dirname =}
-      # salt://dotconfig/<os_family>/{= xdg_dirname =}
-      # salt://dotconfig/default/<user>/{= xdg_dirname =}
-      # salt://dotconfig/default/{= xdg_dirname =}
-    dotconfig:              # can be bool or mapping
-      file_mode: '0600'     # default: keep destination or salt umask (new)
-      dir_mode: '0700'      # default: 0700
-      clean: false          # delete files in target. default: false
-{!- endif !}
-
-      # Persist environment variables used by this formula for this
-      # user to this file (will be appended to a file relative to $HOME)
-    persistenv: '.config/zsh/zshenv'
-
-      # Add runcom hooks specific to this formula to this file
-      # for this user (will be appended to a file relative to $HOME)
-    rchook: '.config/zsh/zshrc'
-
-{!- if user_settings !}
-
-      # This user's configuration for this formula. Will be overridden by
-      # user-specific configuration in `{= state_root =}:users`.
-      # Set this to `false` to disable configuration for this user.
-    {= abbr_pysafe =}:
-      {= user_settings | yaml(False) | indent(6) =}
-{!- endif !}
+    {= final_user_settings | yaml_with_descriptions(final_user_descriptions, extra_comment_indent=2) | indent(4) =}
 
 Formula-specific
 ^^^^^^^^^^^^^^^^
@@ -107,23 +62,7 @@ Formula-specific
 .. code-block:: yaml
 
   {= state_root =}:
-
-      # Specify an explicit version (works on most Linux distributions) or
-      # keep the packages updated to their latest version on subsequent runs
-      # by leaving version empty or setting it to 'latest'
-      # (again for Linux, brew does that anyways).
-    version: latest
-
-{!- if settings !}
-    {= settings | yaml(False) | indent(4) =}
-{!- endif !}
-
-{!- if user_settings !}
-
-      # Default formula configuration for all users.
-    defaults:
-      {= user_settings | first =}: default value for all users
-{!- endif !}
+    {= final_settings | yaml_with_descriptions(final_descriptions, extra_comment_indent=2) | indent(4) =}
 
 {!- if has_config_template !}
 

@@ -1,3 +1,12 @@
 # Configuration
 
 {= final_settings | myst_with_descriptions(final_descriptions) =}
+{!- if flavor == "app" !}
+
+# User configuration
+
+The following values can be set per user, either in `tool_global:users:<name>`
+or `{= state_root =}:users:<name>` (the latter takes precedence).
+
+{= final_user_settings | myst_with_descriptions(final_user_descriptions) =}
+{!- endif !}

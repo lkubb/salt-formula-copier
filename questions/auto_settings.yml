@@ -41,6 +41,10 @@ default_lookup:
       xdg_dirname: {= xdg_dirname =}
       xdg_conffile: {= xdg_conffile =}
     {!-   endif !}
+    {!-   if has_service !}
+    service:
+      name: {= pkg =}
+    {!-   endif !}
 
 
     {!- elif flavor == "compose" !}
@@ -112,11 +116,22 @@ default_descriptions:
         (again for Linux, brew does that anyways).
     defaults:
       desc: Default formula configuration for all users.
+    {!-   if user_settings !}
+      example:
+        {= user_settings | first =}: default value for all users
+    {!-   endif !}
     users:
       desc: |
         User configuration can also be specified here in
         `{= state_root =}:users`. It will override
         configuration sourced from `tool_global:users`.
+      example:
+        user:
+          persistenv: '.bash_profile'
+    {!-   if user_settings !}
+          {= abbr_pysafe =}:
+            {= user_settings | first =}: this overrides config from tool_global:users
+    {!-   endif !}
 
     {!- elif flavor == "compose" !}
     install:rootless:
@@ -139,6 +154,106 @@ default_descriptions:
     {!- else !}
     {}
     {!- endif !}
+
+# =================================================
+# | App flavor: per-user settings defaults        |
+# =================================================
+# These describe the per-user configuration tree found at
+# `tool_global:users:<user>` / `<state_root>:users:<user>`.
+
+default_user_settings:
+  type: yaml
+  when: false
+  default: |
+    {!- if flavor == "app" !}
+    {!-   if has_xdg !}
+    xdg: true
+    {!-   endif !}
+    {!-   if has_completions !}
+    completions: '.config/zsh/completions'
+    {!-   endif !}
+    {!-   if has_configsync !}
+    dotconfig:
+      file_mode: '0600'
+      dir_mode: '0700'
+      clean: false
+    {!-   endif !}
+    persistenv: '.config/zsh/zshenv'
+    rchook: '.config/zsh/zshrc'
+    {!- else !}
+    {}
+    {!- endif !}
+
+default_user_descriptions:
+  type: yaml
+  when: false
+  default: |
+    {!- if flavor == "app" !}
+    {!-   if has_xdg !}
+    xdg:
+      desc: Force the usage of XDG directories for this user.
+    {!-   endif !}
+    {!-   if has_completions !}
+    completions:
+      desc: Put shell completions into this directory, relative to user home.
+    {!-   endif !}
+    {!-   if has_configsync !}
+    dotconfig:
+      desc: |
+        Sync this user's config from a dotfiles repo.
+        The available paths and their priority can be found in the
+        rendered `config/sync.sls` file.
+        Note that for user matching to work, you need to install `saltext-formula`.
+        Can be bool or mapping.
+        Overview in descending priority:
+        salt://dotconfig/id/<minion_id>/users/<user>/{= xdg_dirname =}
+        salt://dotconfig/id/<minion_id>/{= xdg_dirname =}
+        salt://dotconfig/roles/<each custom `role` config>/users/{= xdg_dirname =}
+        salt://dotconfig/roles/<each custom `role` config>/{= xdg_dirname =}
+        salt://dotconfig/os_family/<os_family>/users/<user>/{= xdg_dirname =}
+        salt://dotconfig/os_family/<os_family>/{= xdg_dirname =}
+        salt://dotconfig/users/<user>/{= xdg_dirname =}
+        salt://dotconfig/default/{= xdg_dirname =}
+    dotconfig:file_mode:
+      desc: 'default: keep destination or salt umask (new)'
+    dotconfig:dir_mode:
+      desc: 'default: 0700'
+    dotconfig:clean:
+      desc: 'Delete files in target. default: false'
+    {!-   endif !}
+    persistenv:
+      desc: |
+        Persist environment variables used by this formula for this
+        user to this file (will be appended to a file relative to $HOME)
+    rchook:
+      desc: |
+        Add runcom hooks specific to this formula to this file
+        for this user (will be appended to a file relative to $HOME)
+    {!-   if user_settings !}
+    {= abbr_pysafe =}:
+      desc: |
+        This user's configuration for this formula. Will be overridden by
+        user-specific configuration in `{= state_root =}:users`.
+        Set this to `false` to disable configuration for this user.
+    {!-   endif !}
+    {!- else !}
+    {}
+    {!- endif !}
+
+final_user_settings:
+  type: json
+  when: false
+  default: >-
+    {!- if user_settings !}
+    {= default_user_settings | merge({abbr_pysafe: user_settings}) | to_json =}
+    {!- else !}
+    {= default_user_settings | to_json =}
+    {!- endif !}
+
+final_user_descriptions:
+  type: json
+  when: false
+  default: '{= default_user_descriptions | merge(user_settings_descriptions) | to_json =}'
 
 final_settings:
   type: json

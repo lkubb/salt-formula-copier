@@ -98,12 +98,7 @@ xdg_dirname:
   type: str
   help: >
     The name of the directory in XDG dirs for this app (e.g. `git`).
-  default: >-
-    {!- if has_xdg !}
-    {=- pkg -=}
-    {!-   else !}
-    {=- default_confdir[8:] -=}
-    {!- endif !}
+  default: '{= pkg =}'
   when: '{= has_xdg and flavor == "app" =}'
   validator: >
     {!- if (xdg_dirname | trim) != xdg_dirname !}
@@ -155,4 +150,36 @@ user_settings:
   validator: >-
     {!- if user_settings is not mapping !}Must be a mapping{!- endif !}
   default: '{}'
+  when: '{= flavor == "app" =}'
+
+# See jinja_extensions/formula.py::yaml_with_descriptions/myst_with_descriptions
+# for possible configuration values. Keys are flattened paths relative to the
+# per-user configuration root, i.e. the formula-specific subtree is found at
+# `<abbr_pysafe>:<key>`.
+user_settings_descriptions:
+  type: yaml
+  multiline: true
+  default: |
+    {!- if user_settings !}
+    {!-   for flattened in user_settings | flatten_dict(include_intermediates=True) !}
+    {= abbr_pysafe =}:{= flattened =}:
+      desc: ''
+    {!-   endfor !}
+    {!- else !}
+    {}
+    {!- endif !}
+  help: >
+    Description of per-user `user_settings` values, keys are flattened, values config for doc dump.
+  when: '{= flavor == "app" =}'
+
+settings_in_defaults:
+  type: bool
+  help: >
+    Render the formula settings (`settings` answer merged with the flavor defaults)
+    into `parameters/defaults.yaml`, like the general/compose flavors do.
+    CAUTION for existing formulae: legacy app-flavor formulae were written against
+    UNSET keys — states test for key presence, so introducing (empty) defaults can
+    activate destructive behavior. Only enable this if the formula's states treat
+    the settings keys as always-present (or defaults.yaml already carries them).
+  default: '{= init_questions =}'
   when: '{= flavor == "app" =}'

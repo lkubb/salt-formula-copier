@@ -42,7 +42,10 @@ def dump_yaml(data, flow_style=False, indent=0, sort_keys=False):
         canonical=False,
         sort_keys=sort_keys,
     )
-    ret = ret.removesuffix("...\n")
+    if ret.endswith("...\n") and (ret == "...\n" or ret[-5] == "\n"):
+        # only strip the document-end marker when it is a standalone line,
+        # not an ellipsis that is part of the final value
+        ret = ret.removesuffix("...\n")
     return ret.strip()
 
 
