@@ -139,7 +139,7 @@ def update(dest, upd, recursive_update=True, merge_lists=False):
     return dest
 
 
-def remove_paths(data, paths, *, delimiter=":", flat=False):
+def remove_paths(data, paths, *, delimiter=":", flat=False, prefix=None):
     """
     Remove a list of delimited paths from a mapping.
     Missing paths are ignored, mappings that become empty because of a
@@ -148,10 +148,18 @@ def remove_paths(data, paths, *, delimiter=":", flat=False):
     With ``flat``, the mapping's top-level keys are treated as already
     flattened paths (like ``settings_descriptions``): keys equal to a given
     path or below it are removed.
+
+    With ``prefix``, each path is prepended with ``<prefix><delimiter>``
+    before removal - useful when the paths are relative to a subtree of
+    ``data`` (e.g. ``lookup_defaults_exclude`` paths applied to a mapping
+    wrapped in ``lookup:``), with the benefit that the wrapper itself is
+    pruned when it ends up empty.
     """
     res = copy.deepcopy(data)
     if not isinstance(res, Mapping):
         raise TypeError("Cannot remove paths from non-dict types")
+    if prefix is not None:
+        paths = [f"{prefix}{delimiter}{path}" for path in paths]
     if flat:
         return {
             key: val
@@ -776,7 +784,10 @@ def myst_with_descriptions(
         keys must be flattened (``{foo: {bar: {baz: false}}}`` => ``{foo:bar:baz: {}}``).
         List items can be addressed via their index; a list is documented
         item by item when any in-scope description targets its contents or
-        a ``sub`` type applies to it.
+        a ``sub`` type applies to it. Since list contents are sample data
+        rather than the settings schema, only documented nodes (own
+        description/examples or documented descendants) are rendered
+        inside lists.
 
         Respected mapping values:
 
@@ -884,6 +895,7 @@ def _render_myst(
     dlist_breakpoint,
     maxdepth,
     example_opts,
+    documented_only=False,
 ):
     ret = []
     # MyST only supports headings up to 6 levels deep
@@ -920,6 +932,14 @@ def _render_myst(
 
         example_blocks = _myst_example_blocks(meta, child, example_opts)
         itemwise = _should_render_itemwise(val, child, meta)
+
+        # Below itemwise lists, the data is sample content rather than the
+        # settings schema - only document nodes that carry documentation
+        # themselves or hold documented descendants.
+        if documented_only and not (
+            desc_lines or example_blocks or child.targets_within()
+        ):
+            continue
 
         if not desc_lines and (val or example_blocks) and not use_heading:
             # We need some content for the definition list
@@ -970,6 +990,7 @@ def _render_myst(
                 dlist_breakpoint=dlist_bp_param,
                 maxdepth=maxdepth_param,
                 example_opts=example_opts,
+                documented_only=documented_only or itemwise,
             )
             if sub:
                 lines.append(sub)

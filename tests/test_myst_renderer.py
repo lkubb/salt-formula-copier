@@ -67,6 +67,51 @@ def test_list_items_documented(formula):
     assert "Mail address." in out
 
 
+def test_list_items_documented_only(formula):
+    """
+    Undescribed sample list items and their undocumented inner keys must
+    not clutter the docs with bare numeric headings or stubs.
+    """
+    settings = {
+        "apps": [
+            "/App.app",
+            {"label": "FF", "path": "/F.app"},
+            {"label": "Sub"},
+        ]
+    }
+    descs = {
+        "apps:1:path": {"desc": "The app path."},
+    }
+    out = formula.myst_with_descriptions(settings, descs)
+    # item 1 renders only because a descendant is documented
+    assert "### `1`" in out
+    assert "#### `path`" in out
+    assert "The app path." in out
+    # undescribed sibling item/keys are skipped entirely
+    assert "### `0`" not in out
+    assert "### `2`" not in out
+    assert "#### `label`" not in out
+    assert "(no description)" not in out
+
+
+def test_list_items_documented_only_dlist(formula):
+    settings = {"apps": [{"label": "FF", "path": "/F.app"}]}
+    descs = {"apps:0:path": {"desc": "The app path."}}
+    out = formula.myst_with_descriptions(settings, descs, dlist_breakpoint=2)
+    # container item needs dlist content -> structural filler stays
+    assert "`0`" in out
+    assert ":   (no description)" in out
+    assert "The app path." in out
+    assert "`label`" not in out
+
+
+def test_undescribed_mapping_keys_still_documented(formula):
+    # outside lists, the document-everything behavior is unchanged
+    settings = {"cfg": {"plain": 1}}
+    out = formula.myst_with_descriptions(settings, {"cfg": {"desc": "Config."}})
+    assert "### `plain`" in out
+
+
 def test_wholesale_list_stays_invisible(formula):
     settings = {"ignore": ["osf"]}
     out = formula.myst_with_descriptions(settings, {"ignore": {"desc": "Patterns."}})

@@ -10,18 +10,17 @@
 # you can remove this file or provide at least an empty dict, e.g.
 # values: {}
 ---
-values:
-  lookup:
-    pkg:
-      manager: zypper
+{!- set os_pkg = {"manager": "zypper"} !}
 {!- if needs_repo !}
-      repos:
-        stable:
-          humanname: {= service_name =} stable
-          name: {= service_name =} stable
-          baseurl: https://FIXME/rpm/stable
-          key_url: https://FIXME/key.gpg
-          gpgcheck: 1
-          gpgautoimport: true
+{!-   do os_pkg.update({"repos": {"stable": {
+        "humanname": service_name ~ " stable",
+        "name": service_name ~ " stable",
+        "baseurl": "https://FIXME/rpm/stable",
+        "key_url": "https://FIXME/key.gpg",
+        "gpgcheck": 1,
+        "gpgautoimport": true,
+      }}}) !}
 {!- endif !}
+{!- set os_values = {"values": {"lookup": {"pkg": os_pkg}} | remove_paths(lookup_defaults_exclude, prefix="lookup")} !}
+{= os_values | yaml =}
 ...

@@ -14,20 +14,16 @@
     values: {}
 #}
 ---
-values:
-  lookup:
-{!- if default_confdir_mac != default_confdir
-    and "paths" not in lookup_defaults_exclude
-    and "paths:confdir" not in lookup_defaults_exclude !}
-    paths:
-      confdir: {= default_confdir_mac | yaml =}
+{!- set mac_lookup = {} !}
+{!- if default_confdir_mac != default_confdir !}
+{!-   do mac_lookup.update({"paths": {"confdir": default_confdir_mac}}) !}
 {!- endif !}
-{!- if "pkg" not in lookup_defaults_exclude !}
-    pkg:
-{!-   if mac_cask and "pkg:name" not in lookup_defaults_exclude !}
-      name: homebrew/cask/{= pkg =}
-{!-   endif !}
-      manager: brew
+{!- set mac_pkg = {} !}
+{!- if mac_cask !}
+{!-   do mac_pkg.update({"name": "homebrew/cask/" ~ pkg}) !}
 {!- endif !}
-    rootgroup: {{ salt["cmd.run"]("stat -f '%Sg' /dev/console") }}
+{!- do mac_pkg.update({"manager": "brew"}) !}
+{!- do mac_lookup.update({"pkg": mac_pkg, "rootgroup": "{{ salt[\"cmd.run\"](\"stat -f '%Sg' /dev/console\") }}"}) !}
+{!- set os_values = {"values": {"lookup": mac_lookup} | remove_paths(lookup_defaults_exclude, prefix="lookup")} !}
+{= os_values | yaml(plain_jinja=true) =}
 ...

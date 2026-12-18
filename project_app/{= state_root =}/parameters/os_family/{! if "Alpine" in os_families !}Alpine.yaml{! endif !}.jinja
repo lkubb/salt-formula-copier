@@ -1,7 +1,7 @@
 # vim: ft=yaml
 #
 # Set values specific to:
-#   salt['config.get']('os_family') == OpenBSD.
+#   salt['config.get']('os_family') == Alpine.
 #
 # You just need to add the key:values for this `os_family` that differ
 # from `defaults.yaml` + `<osarch>.yaml`.
@@ -10,9 +10,6 @@
 # you can remove this file or provide at least an empty dict, e.g.
 # values: {}
 ---
-values:
-  lookup:
-    pkg:
-      manager: pkg
-    rootgroup: wheel
+{!- set os_values = {"values": {"lookup": {"pkg": {"manager": "apk"}}} | remove_paths(lookup_defaults_exclude, prefix="lookup")} !}
+{= os_values | yaml =}
 ...

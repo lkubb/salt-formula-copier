@@ -7,6 +7,23 @@ def expect(text):
     return textwrap.dedent(text).strip("\n")
 
 
+def test_remove_paths_prefix(formula):
+    data = {
+        "lookup": {
+            "pkg": {"manager": "yum", "repos": {"stable": {}}},
+            "rootgroup": "root",
+        }
+    }
+    # relative paths apply to the wrapped subtree; parents prune when emptied
+    assert formula.remove_paths(data, ["pkg"], prefix="lookup") == {
+        "lookup": {"rootgroup": "root"}
+    }
+    assert formula.remove_paths(data, ["pkg:repos"], prefix="lookup") == {
+        "lookup": {"pkg": {"manager": "yum"}, "rootgroup": "root"}
+    }
+    assert formula.remove_paths(data, ["pkg", "rootgroup"], prefix="lookup") == {}
+
+
 def test_plain_descriptions_regression(formula):
     """
     Pins pre-existing behavior: desc comments, extra_comment_indent,

@@ -1,7 +1,7 @@
 # vim: ft=yaml
 #
 # Set values specific to:
-#   salt['config.get']('os_family') == Windows.
+#   salt['config.get']('os_family') == SmartOS.
 #
 # You just need to add the key:values for this `os_family` that differ
 # from `defaults.yaml` + `<osarch>.yaml`.
@@ -10,8 +10,6 @@
 # you can remove this file or provide at least an empty dict, e.g.
 # values: {}
 ---
-values:
-  lookup:
-    pkg:
-      manager: chocolatey
+{!- set os_values = {"values": {"lookup": {"pkg": {"manager": "pkgin"}}} | remove_paths(lookup_defaults_exclude, prefix="lookup")} !}
+{= os_values | yaml =}
 ...
