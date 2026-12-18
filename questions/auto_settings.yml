@@ -116,21 +116,28 @@ default_descriptions:
         (again for Linux, brew does that anyways).
     defaults:
       desc: Default formula configuration for all users.
-    {!-   if user_settings !}
-      example:
-        {= user_settings | first =}: default value for all users
+    {@ The gates on empty recorded settings replicate the previous render-time
+       behavior of only showing these examples below empty values, avoiding
+       duplication of real consumer configuration. @}
+    {!-   if user_settings and not settings.get("defaults") !}
+      examples:
+        - value:
+            {= user_settings | first =}: default value for all users
     {!-   endif !}
     users:
       desc: |
         User configuration can also be specified here in
         `{= state_root =}:users`. It will override
         configuration sourced from `tool_global:users`.
-      example:
-        user:
-          persistenv: '.bash_profile'
-    {!-   if user_settings !}
-          {= abbr_pysafe =}:
-            {= user_settings | first =}: this overrides config from tool_global:users
+    {!-   if not settings.get("users") !}
+      examples:
+        - value:
+            user:
+              persistenv: '.bash_profile'
+    {!-     if user_settings !}
+              {= abbr_pysafe =}:
+                {= user_settings | first =}: this overrides config from tool_global:users
+    {!-     endif !}
     {!-   endif !}
 
     {!- elif flavor == "compose" !}

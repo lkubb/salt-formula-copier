@@ -21,14 +21,14 @@ tool_global:
       # The following is global configuration for the user named `user`.
 {!- if final_user_settings !}
     user:
-      {= final_user_settings | yaml_with_descriptions(final_user_descriptions, extra_comment_indent=2) | indent(6) =}
+      {= final_user_settings | yaml_with_descriptions(final_user_descriptions, types=settings_types, extra_comment_indent=2) | indent(6) =}
 {!- else !}
     user: {}
 {!- endif !}
 
 {= state_root =}:
 
-  {= final_settings | yaml_with_descriptions(final_descriptions, extra_comment_indent=2) | indent(2) =}
+  {= final_settings | yaml_with_descriptions(final_descriptions, types=settings_types, extra_comment_indent=2) | indent(2) =}
 
 ######################################################################
 # The following settings define default values for this formula,
@@ -36,7 +36,7 @@ tool_global:
 # in most cases. For a full overview, see the different files
 # in `parameters`.
 ######################################################################
-  {= {"lookup": final_lookup} | yaml_with_descriptions(final_descriptions, extra_comment_indent=2) | indent(2) =}
+  {= {"lookup": final_lookup} | yaml_with_descriptions(final_descriptions, types=settings_types, extra_comment_indent=2) | indent(2) =}
 
 ######################################################################
 # The following settings influence which source paths are considered

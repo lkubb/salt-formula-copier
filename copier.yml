@@ -148,7 +148,7 @@ settings:
   default: '{}'
 
 # See jinja_extensions/formula.py::yaml_with_descriptions/myst_with_descriptions
-# for possible configuration values.
+# for possible configuration values (desc, examples, sub, width, myst, docs, ...).
 
 # Example data:
 # foo:
@@ -157,6 +157,13 @@ settings:
 #   desc: Specify bar stuff
 # foo:baz:
 #   desc: Specify baz stuff
+#   examples:
+#     - desc: An alternative baz configuration
+#       value:
+#         some: config
+# foo:dynamic_keys:
+#   desc: Arbitrary names, structured values
+#   sub: some_type_name
 settings_descriptions:
   type: yaml
   multiline: true
@@ -173,6 +180,36 @@ settings_descriptions:
   help: >
     Description of `settings` values, keys are flattened, values config for doc dump.
 
+# Example data:
+# some_type_name:
+#   '':
+#     desc: Describes the value the type applies to itself
+#   relative:path:
+#     desc: Describes a nested key inside each value the type applies to
+#   children_with_structured_values:
+#     sub: other_type_name
+settings_types:
+  type: yaml
+  multiline: true
+  default: '{}'
+  help: >
+    Named structure types for repeated/keyed settings values, applied via
+    `sub: <name>` in any description meta mapping: each direct child
+    (mapping value or list item) of that setting's value then follows the
+    type. A type maps paths relative to the value it applies to (`''` means
+    the value itself) to the same meta mappings as `settings_descriptions`.
+    Shared by all description mappings (incl. user settings/lookup).
+  validator: >-
+    {!- if settings_types is not mapping !}
+    Must be a mapping.
+    {!- else !}
+    {!-   for tname, tdef in settings_types.items() !}
+    {!-     if tdef is not mapping !}
+    Type '{= tname =}' must be a mapping of relative paths to meta mappings.
+    {!-     endif !}
+    {!-   endfor !}
+    {!- endif !}
+
 ---
 # Customizable project metadata and docs questions
 !include questions/base_project_meta.yml
@@ -183,6 +220,16 @@ settings_descriptions:
 # ========================================
 # | Migrations between template versions |
 # ========================================
+
+_migrations:
+  # All answers migrations are handled inside this script.
+  # It needs to run in the `before` stage so Copier re-reads the rewritten
+  # answers for the same update run; `when: 'true'` registers it for both
+  # stages (the default is `after` only).
+  - command: >-
+      "{= _copier_python =}"
+      "{= "{src}{sep}tasks{sep}migrations.py".format(src=_copier_conf.src_path, sep=_copier_conf.sep) =}"
+    when: 'true'
 
 
 # =====================================

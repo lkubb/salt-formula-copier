@@ -1,7 +1,7 @@
 # Configuration
 {!- if final_settings !}
 
-{= final_settings | myst_with_descriptions(final_descriptions) =}
+{= final_settings | myst_with_descriptions(final_descriptions, types=settings_types) =}
 {!- endif !}
 {!- if flavor == "app" and final_user_settings !}
 
@@ -10,5 +10,5 @@
 The following values can be set per user, either in `tool_global:users:<name>`
 or `{= state_root =}:users:<name>` (the latter takes precedence).
 
-{= final_user_settings | myst_with_descriptions(final_user_descriptions) =}
+{= final_user_settings | myst_with_descriptions(final_user_descriptions, types=settings_types) =}
 {!- endif !}

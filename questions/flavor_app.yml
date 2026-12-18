@@ -153,9 +153,10 @@ user_settings:
   when: '{= flavor == "app" =}'
 
 # See jinja_extensions/formula.py::yaml_with_descriptions/myst_with_descriptions
-# for possible configuration values. Keys are flattened paths relative to the
-# per-user configuration root, i.e. the formula-specific subtree is found at
-# `<abbr_pysafe>:<key>`.
+# for possible configuration values (desc, examples, sub, width, myst, docs, ...).
+# Keys are flattened paths relative to the per-user configuration root, i.e.
+# the formula-specific subtree is found at `<abbr_pysafe>:<key>`.
+# `sub` references types defined in the shared `settings_types` answer.
 user_settings_descriptions:
   type: yaml
   multiline: true

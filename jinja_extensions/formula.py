@@ -1,5 +1,6 @@
 import copy
 import textwrap
+from collections import namedtuple
 from collections.abc import Mapping, Sequence
 
 import yaml
@@ -87,7 +88,6 @@ class RecursiveData(Extension):
         environment.filters["remove_paths"] = remove_paths
         environment.filters["traverse"] = traverse
         environment.filters["flatten_dict"] = flatten_dict
-        environment.filters["describes"] = describes
         environment.filters["yaml_with_descriptions"] = yaml_with_descriptions
         environment.filters["myst_with_descriptions"] = myst_with_descriptions
 
@@ -287,40 +287,154 @@ def flatten_dict(
     return res
 
 
-def describes(
-    descriptions, settings, *, delimiter=":", meta_key="_meta", get_superfluous=False
-):
+_YamlRenderOpts = namedtuple(
+    "_YamlRenderOpts", ("indent", "extra_comment_indent", "comment_width")
+)
+
+# Maximum nesting of examples inside example values. Guards against a type
+# that applies itself to its children (via ``sub``) while also carrying
+# ``examples``, which would otherwise recurse forever.
+_MAX_EXAMPLE_DEPTH = 5
+
+
+class DescriptionScope:
     """
-    Check whether a ``descriptions`` mapping is a subset of a ``settings`` mapping.
+    Layered description lookup for a single node of a settings tree.
+
+    A scope resolves the documentation meta mapping for the node at ``path``
+    from several sources (frames), highest priority first:
+
+    * per-example-entry ``descriptions`` overrides (``ENTRY``), innermost first
+    * named types activated via ``sub`` (``TYPE``), innermost first
+    * the flat descriptions mapping with absolute paths (``GLOBAL``)
+
+    The first frame containing the node's (relative) path wins and its meta
+    mapping is returned wholesale - fields are never merged across frames.
+
+    A meta mapping can reference a named type with ``sub: <name>``: each
+    direct child of the node (mapping value or list item) then resolves the
+    type's relative paths, where the reserved ``''`` path describes the child
+    itself. Types only activate while descending into finite data, hence
+    self-referential types are legal and terminate naturally.
+
+    Meta mappings are open: unknown keys are ignored, which allows carrying
+    additional metadata (e.g. future validation hints) without breaking
+    rendering.
     """
-    flat_settings = set(
-        flatten_dict(settings, include_intermediates=True, delimiter=delimiter)
-    )
-    flat_descriptions = set(
-        flatten_dict(
-            descriptions,
-            stop_at_keys=(meta_key,),
-            include_stop_key=False,
-            delimiter=delimiter,
+
+    GLOBAL, TYPE, ENTRY = 0, 1, 2
+
+    __slots__ = ("_meta", "delimiter", "example_depth", "frames", "path", "types")
+
+    def __init__(self, descriptions, types=None, *, delimiter=":"):
+        self.delimiter = delimiter
+        self.types = types or {}
+        self.path = ()
+        self.example_depth = 0
+        # (priority class, push sequence, meta mapping, path relative to the mapping's root)
+        self.frames = [(self.GLOBAL, 0, descriptions or {}, ())]
+        self._meta = None
+
+    @property
+    def render_path(self):
+        return self.delimiter.join(self.path)
+
+    def _spawn(self, path, frames, example_depth=None):
+        new = object.__new__(type(self))
+        new.delimiter = self.delimiter
+        new.types = self.types
+        new.path = path
+        new.frames = frames
+        new.example_depth = (
+            self.example_depth if example_depth is None else example_depth
         )
-    )
-    if get_superfluous:
-        superfluous = flat_descriptions.difference(flat_settings)
-        return superfluous
-    return flat_settings.issuperset(flat_descriptions)
+        new._meta = None
+        return new
+
+    def child(self, key):
+        """
+        Descend into a mapping key or list index.
+        """
+        key = str(key)
+        frames = [
+            (prio, seq, mapping, rel + (key,))
+            for prio, seq, mapping, rel in self.frames
+        ]
+        if (sub := self.meta().get("sub")) is not None:
+            if not isinstance(sub, str):
+                raise TypeError(
+                    f"'sub' at '{self.render_path}' must be a string naming a settings type"
+                )
+            try:
+                typedef = self.types[sub]
+            except KeyError:
+                raise ValueError(
+                    f"Unknown settings type '{sub}' referenced at '{self.render_path}'"
+                ) from None
+            if not isinstance(typedef, Mapping):
+                raise TypeError(f"Settings type '{sub}' must be a mapping")
+            frames.append((self.TYPE, len(frames), typedef, ()))
+        return self._spawn(self.path + (key,), frames)
+
+    def with_entry_descriptions(self, descriptions):
+        """
+        Derive a scope for an example entry's value, rooted at the current
+        node, optionally with per-entry description overrides.
+        """
+        example_depth = self.example_depth + 1
+        if not descriptions:
+            return self._spawn(self.path, list(self.frames), example_depth)
+        if not isinstance(descriptions, Mapping):
+            raise TypeError(
+                f"Example 'descriptions' at '{self.render_path}' must be a mapping"
+            )
+        frames = self.frames + [(self.ENTRY, len(self.frames), descriptions, ())]
+        return self._spawn(self.path, frames, example_depth)
+
+    def meta(self):
+        """
+        Resolve the documentation meta mapping for the current node.
+        Returns an empty mapping when nothing documents it.
+        """
+        if self._meta is None:
+            resolved = {}
+            for prio, _, mapping, rel in sorted(
+                self.frames, key=lambda frame: frame[:2], reverse=True
+            ):
+                if prio == self.GLOBAL and not rel:
+                    continue
+                if (lookup := self.delimiter.join(rel)) in mapping:
+                    resolved = mapping[lookup]
+                    if not isinstance(resolved, Mapping):
+                        raise TypeError(
+                            f"Wrong meta description at '{self.render_path}'"
+                        )
+                    break
+            self._meta = resolved
+        return self._meta
+
+    def targets_within(self):
+        """
+        Whether any frame documents a path strictly below the current node.
+        Used to decide between itemwise and wholesale list rendering.
+        """
+        for _, _, mapping, rel in self.frames:
+            base = self.delimiter.join(rel)
+            prefix = base + self.delimiter if base else ""
+            if any(key and key != base and key.startswith(prefix) for key in mapping):
+                return True
+        return False
 
 
 def yaml_with_descriptions(
     settings,
     descriptions,
     *,
+    types=None,
     delimiter=":",
     indent=2,
     extra_comment_indent=0,
     comment_width=70,
-    prefix=None,
-    commented_out=False,
-    comment_prefix=0,
 ):
     """
     Renders ``pillar.example`` files.
@@ -329,39 +443,67 @@ def yaml_with_descriptions(
         The formula configuration.
 
     descriptions
-        A mapping of formula settings to doc configuration. Unlike the nested ``settings`` dict,
-        keys must be flattened (``{foo: {bar: {baz: false}}}`` => ``{foo:bar:baz: {}}``).
+        A mapping of formula settings to doc configuration. Unlike the nested
+        ``settings`` dict, keys must be flattened
+        (``{foo: {bar: {baz: false}}}`` => ``{foo:bar:baz: {}}``).
+        List items can be addressed via their index
+        (``{foo: [{bar: false}]}`` => ``{foo:0:bar: {}}``); a list is
+        rendered item by item when any in-scope description targets its
+        contents or a ``sub`` type applies to it, otherwise it is dumped
+        as-is. Lists directly inside lists are always dumped as-is - wrap
+        them in a mapping if their items need documentation.
 
-        Respected mapping values:
+        Respected meta mapping values (unknown keys are ignored, allowing
+        future extensions like validation metadata):
 
         desc
             Basic description. Can be a multiline string.
 
-        example
-            Empty mappings/sequences can render commented out
-            example values below the corresponding key.
-
-        extra_config
-            Especially when serializing configuration, you might not want
-            to set defaults, but provide some guidance on possible values.
-            This is rendered as a comment below the corresponding key.
-            The configuration here can have descriptions as well.
-
-        extra_config_header
-            Override the default header for ``extra_config``.
-
-        extra_config_footer
-            Override the default footer for ``extra_config``.
-
         width
             Override the default ``comment_width`` for this setting only.
+
+        sub
+            Name of a settings type (see ``types``) that each direct child
+            (mapping value or list item) of this setting's value follows.
+
+        examples
+            A list of example configurations, each rendered commented out
+            below the setting (regardless of its current value). Each entry
+            is a mapping with the following keys:
+
+            value
+                The example data. Required. Descriptions resolve inside it
+                relative to this setting's path (including ``sub`` types),
+                so nested keys can carry their own documentation.
+
+            desc
+                Headline comment rendered above the example block.
+                Useful to label mutually exclusive alternatives.
+
+            header/footer
+                Literal lines rendered unprefixed before/after the block
+                (e.g. ``### Possible configuration`` / ``###``). Strings
+                are split on newlines, lists are taken as-is.
+
+            descriptions
+                A mapping of paths relative to ``value`` to meta mappings,
+                taking precedence over types and global paths inside this
+                entry only.
+
+    types
+        A mapping of names to settings types. A type is a mapping of
+        relative flattened paths to the same meta mappings as
+        ``descriptions``, where the reserved ``''`` path describes the value
+        the type applies to itself. Types are referenced via ``sub``.
 
     delimiter
         Specify the delimiter for the flattened settings keys. Defaults to ``:``.
 
     indent
         Specify the number of spaces nested settings are indented with.
-        Defaults to ``2``.
+        Only the default of ``2`` is supported currently since itemwise
+        list rendering relies on the ``- `` marker being exactly one
+        indent level wide.
 
     extra_comment_indent
         Add extra indentation to rendered comments for a configuration value.
@@ -372,124 +514,253 @@ def yaml_with_descriptions(
         <comment_width> long, breaking it into multiple lines if necessary.
         This is not applied to multiline strings since they might have formatting
         that would be broken by this behavior.
-
-    prefix
-        A list/tuple of prefixes. For internal use (rendering nested configuration needs recursion).
-
-    commented_out
-        Render keys and values as comments. Defaults to false.
-
-    comment_prefix
-        Length of the prefix the comments should be ligned up to.
     """
-    prefix = prefix or []
-    lines = []
+    if indent != 2:
+        raise ValueError("Only indent=2 is supported")
+    opts = _YamlRenderOpts(indent, extra_comment_indent, comment_width)
+    scope = DescriptionScope(descriptions, types, delimiter=delimiter)
+    return "\n".join(
+        _render_yaml_mapping(settings, scope, opts, depth=0, comment_col=None)
+    )
 
-    def add_lines(*new_lines, cur_prefix):
-        line_prefix = " " * indent * len(cur_prefix)
-        if commented_out:
-            line_prefix = (
-                line_prefix[: comment_prefix * indent]
-                + "# "
-                + line_prefix[comment_prefix * indent :]
-            )
-        lines.extend(line_prefix + line for line in new_lines)
 
-    for key, val in settings.items():
-        path = delimiter.join(prefix + [key])
-        meta = {}
-        if path in descriptions:
-            meta = descriptions[path]
-            if not isinstance(meta, Mapping):
-                raise TypeError(f"Wrong meta description at '{path}'")
-            if meta.get("desc"):
-                item_lines = meta["desc"].strip().splitlines()
-                if len(item_lines) == 1:
-                    item_lines = textwrap.wrap(
-                        meta["desc"].strip(),
-                        meta.get("width", comment_width),
-                        break_long_words=False,
-                        break_on_hyphens=False,
-                    )
-                add_lines(
-                    *(extra_comment_indent * " " + f"# {line}" for line in item_lines),
-                    cur_prefix=prefix,
-                )
-
-        if not isinstance(val, Mapping) or not val:
-            add_lines(*dump_yaml({key: val}).splitlines(), cur_prefix=prefix)
-            if (
-                meta.get("example")
-                and not val
-                and isinstance(val, (Mapping, Sequence))
-                and not isinstance(val, str)
-            ):
-                example_yaml = dump_yaml(meta["example"]).splitlines()
-                cur_prefix = prefix + [key]
-                add_lines(
-                    *(f"# {line}" for line in example_yaml),
-                    cur_prefix=cur_prefix,
-                )
+def _yaml_lines(new_lines, depth, comment_col, opts, marker=None):
+    """
+    Indent lines to ``depth``. With ``comment_col``, comment them out by
+    inserting ``# `` at that column (a single insertion point, even for
+    nested commented content). With ``marker`` (a one-shot mutable list),
+    replace the final two prefix spaces of the first line with ``- `` -
+    used for the first value line of a mapping-valued list item.
+    """
+    prefix = " " * (opts.indent * depth)
+    if comment_col is not None:
+        col = opts.indent * comment_col
+        prefix = prefix[:col] + "# " + prefix[col:]
+    res = []
+    for line in new_lines:
+        if marker:
+            res.append((prefix[:-2] + marker.pop() + line).rstrip())
         else:
-            add_lines(f"{key}:", cur_prefix=prefix)
+            res.append((prefix + line).rstrip())
+    return res
+
+
+def _wrap_desc(text, width):
+    """
+    Split a description into lines, wrapping single-line descriptions to
+    ``width``. Multiline descriptions are kept verbatim since they might
+    have intentional formatting.
+    """
+    lines = text.strip().splitlines()
+    if len(lines) == 1:
+        lines = textwrap.wrap(
+            text.strip(),
+            width,
+            break_long_words=False,
+            break_on_hyphens=False,
+        )
+    return lines
+
+
+def _desc_comment_lines(meta, opts, *, depth, comment_col):
+    """
+    Render a node's ``desc`` as comment lines above it.
+    """
+    if not meta.get("desc"):
+        return []
+    desc = _wrap_desc(meta["desc"], meta.get("width", opts.comment_width))
+    return _yaml_lines(
+        [opts.extra_comment_indent * " " + f"# {line}" for line in desc],
+        depth,
+        comment_col,
+        opts,
+    )
+
+
+def _should_render_itemwise(val, scope, meta):
+    """
+    Whether a value is a list that needs itemwise rendering so descriptions
+    and examples can attach to its items.
+    """
+    return (
+        isinstance(val, Sequence)
+        and not isinstance(val, str)
+        and bool(val)
+        and (bool(meta.get("sub")) or scope.targets_within())
+    )
+
+
+def _validated_examples(meta, scope):
+    """
+    Return a meta mapping's ``examples``, validating their shape.
+    """
+    examples = meta.get("examples")
+    if not examples:
+        return []
+    if isinstance(examples, (Mapping, str)):
+        raise TypeError(
+            f"'examples' at '{scope.render_path}' must be a list of mappings"
+        )
+    for entry in examples:
+        if not isinstance(entry, Mapping) or "value" not in entry:
+            raise TypeError(
+                f"Invalid examples entry at '{scope.render_path}': "
+                "expected a mapping with a 'value' key"
+            )
+    return examples
+
+
+def _render_yaml_mapping(mapping, scope, opts, *, depth, comment_col, marker=None):
+    lines = []
+    for key, val in mapping.items():
+        child = scope.child(key)
+        meta = child.meta()
+        lines.extend(
+            _desc_comment_lines(meta, opts, depth=depth, comment_col=comment_col)
+        )
+        if isinstance(val, Mapping) and val:
             lines.extend(
-                yaml_with_descriptions(
-                    val,
-                    descriptions,
-                    delimiter=delimiter,
-                    prefix=prefix + [key],
-                    indent=indent,
-                    extra_comment_indent=extra_comment_indent,
-                    commented_out=commented_out,
-                    comment_prefix=comment_prefix,
+                _yaml_lines([f"{key}:"], depth, comment_col, opts, marker=marker)
+            )
+            lines.extend(
+                _render_yaml_mapping(
+                    val, child, opts, depth=depth + 1, comment_col=comment_col
                 )
             )
-
-        if meta.get("extra_config") and isinstance(val, Mapping):
-            if (extra_header := meta.get("extra_config_header")) is not None:
-                if not isinstance(extra_header, list):
-                    extra_header = extra_header.splitlines()
-                add_lines(*extra_header, cur_prefix=prefix)
-            elif val:
-                add_lines("", "### More configuration", cur_prefix=prefix)
-            else:
-                add_lines("### Possible configuration", cur_prefix=prefix)
+        elif _should_render_itemwise(val, child, meta):
             lines.extend(
-                yaml_with_descriptions(
-                    meta["extra_config"],
-                    descriptions,
-                    delimiter=delimiter,
-                    prefix=prefix + [key],
-                    indent=indent,
-                    extra_comment_indent=extra_comment_indent,
-                    commented_out=True,
-                    comment_prefix=len(prefix),
+                _yaml_lines([f"{key}:"], depth, comment_col, opts, marker=marker)
+            )
+            lines.extend(
+                _render_yaml_list(
+                    val, child, opts, depth=depth + 1, comment_col=comment_col
                 )
             )
-            if (extra_footer := meta.get("extra_config_footer")) is not None:
-                if not isinstance(extra_footer, list):
-                    extra_footer = extra_footer.splitlines()
-                add_lines(*extra_footer, cur_prefix=prefix)
-            elif val:
-                add_lines("###", "", cur_prefix=prefix)
-            else:
-                add_lines("###", cur_prefix=prefix)
+        else:
+            lines.extend(
+                _yaml_lines(
+                    dump_yaml({key: val}).splitlines(),
+                    depth,
+                    comment_col,
+                    opts,
+                    marker=marker,
+                )
+            )
+        lines.extend(
+            _render_examples(meta, child, opts, depth=depth, comment_col=comment_col)
+        )
+    return lines
 
-    if prefix:
-        return lines
-    return "\n".join(lines)
+
+def _render_yaml_list(items, scope, opts, *, depth, comment_col):
+    """
+    Render a list item by item so descriptions and examples can attach to
+    items (by index path or via a type). ``depth`` is the level of the
+    ``- `` markers.
+    """
+    lines = []
+    for idx, item in enumerate(items):
+        child = scope.child(idx)
+        meta = child.meta()
+        lines.extend(
+            _desc_comment_lines(meta, opts, depth=depth, comment_col=comment_col)
+        )
+        if isinstance(item, Mapping) and item:
+            lines.extend(
+                _render_yaml_mapping(
+                    item,
+                    child,
+                    opts,
+                    depth=depth + 1,
+                    comment_col=comment_col,
+                    marker=["- "],
+                )
+            )
+        else:
+            # scalars, empty containers and nested bare lists
+            lines.extend(
+                _yaml_lines(dump_yaml([item]).splitlines(), depth, comment_col, opts)
+            )
+        lines.extend(
+            _render_examples(meta, child, opts, depth=depth, comment_col=comment_col)
+        )
+    return lines
+
+
+def _render_yaml_value(value, scope, opts, *, depth, comment_col):
+    """
+    Render a bare value (an example entry's ``value`` or a docs code block).
+    """
+    if isinstance(value, Mapping) and value:
+        return _render_yaml_mapping(
+            value, scope, opts, depth=depth, comment_col=comment_col
+        )
+    if _should_render_itemwise(value, scope, scope.meta()):
+        return _render_yaml_list(
+            value, scope, opts, depth=depth, comment_col=comment_col
+        )
+    return _yaml_lines(dump_yaml(value).splitlines(), depth, comment_col, opts)
+
+
+def _render_examples(meta, scope, opts, *, depth, comment_col):
+    """
+    Render a node's ``examples`` as commented-out blocks below it.
+    """
+    examples = _validated_examples(meta, scope)
+    if not examples:
+        return []
+    if scope.example_depth >= _MAX_EXAMPLE_DEPTH:
+        raise RuntimeError(
+            f"Runaway example nesting at '{scope.render_path}' - "
+            "a type likely applies itself via 'sub' while carrying 'examples'"
+        )
+    # Inside an already commented block, keep the outer comment column.
+    block_col = comment_col if comment_col is not None else depth + 1
+    lines = []
+    for entry in examples:
+        if (header := entry.get("header")) is not None:
+            if not isinstance(header, list):
+                header = header.splitlines()
+            lines.extend(_yaml_lines(header, depth, comment_col, opts))
+        if entry.get("desc"):
+            lines.extend(
+                _yaml_lines(
+                    [
+                        f"# {line}"
+                        for line in _wrap_desc(entry["desc"], opts.comment_width)
+                    ],
+                    depth + 1,
+                    comment_col,
+                    opts,
+                )
+            )
+        entry_scope = scope.with_entry_descriptions(entry.get("descriptions"))
+        lines.extend(
+            _render_yaml_value(
+                entry["value"],
+                entry_scope,
+                opts,
+                depth=depth + 1,
+                comment_col=block_col,
+            )
+        )
+        if (footer := entry.get("footer")) is not None:
+            if not isinstance(footer, list):
+                footer = footer.splitlines()
+            lines.extend(_yaml_lines(footer, depth, comment_col, opts))
+    return lines
 
 
 def myst_with_descriptions(
     settings,
     descriptions,
     *,
+    types=None,
     delimiter=":",
     config_role="conf",
     increase_heading=1,
     dlist_breakpoint=5,
     maxdepth=7,
-    prefix=None,
 ):
     """
     Function that tries to auto-generate a configuration reference in MyST using
@@ -503,6 +774,9 @@ def myst_with_descriptions(
     descriptions
         A mapping of formula settings to doc configuration. Unlike the nested ``settings`` dict,
         keys must be flattened (``{foo: {bar: {baz: false}}}`` => ``{foo:bar:baz: {}}``).
+        List items can be addressed via their index; a list is documented
+        item by item when any in-scope description targets its contents or
+        a ``sub`` type applies to it.
 
         Respected mapping values:
 
@@ -516,12 +790,26 @@ def myst_with_descriptions(
             Basic description, which is also rendered into the example pillar by ``yaml_with_descriptions``.
             Used when both ``myst`` and ``docs`` are unspecified.
 
+        sub
+            Name of a settings type (see ``types``) that each direct child
+            (mapping value or list item) of this setting's value follows.
+
+        examples
+            A list of example configurations (see ``yaml_with_descriptions``).
+            Each entry is rendered as its ``desc`` (if any) followed by a
+            fenced YAML block with descriptions resolved as comments inside.
+            ``header``/``footer`` are pillar cosmetics and skipped here.
+
         dlist
             Render children of this configuration value as a definition list instead of their own headings.
 
         maxdepth
             Override the default ``maxdepth`` relative to this configuration value.
             Setting this to ``0`` means no children are rendered, ``1`` only direct children etc.
+
+    types
+        A mapping of names to settings types, referenced via ``sub``
+        (see ``yaml_with_descriptions``).
 
     delimiter
         Specify the delimiter for the flattened settings keys. Defaults to ``:``.
@@ -542,81 +830,146 @@ def myst_with_descriptions(
 
     maxdepth
         Render nested settings up to this maximum depth, drop everything below. Defaults to ``7``.
-
-    prefix
-        A list/tuple of prefixes. For internal use (rendering nested configuration needs recursion).
     """
-    prefix = prefix or []
+    scope = DescriptionScope(descriptions, types, delimiter=delimiter)
+    return _render_myst(
+        settings,
+        scope,
+        config_role=config_role,
+        increase_heading=increase_heading,
+        dlist_breakpoint=dlist_breakpoint,
+        maxdepth=maxdepth,
+        example_opts=_YamlRenderOpts(2, 2, 70),
+    )
+
+
+def _myst_example_blocks(meta, scope, example_opts):
+    """
+    Render a node's ``examples`` for the docs reference: per entry, its
+    ``desc`` paragraph (if any) followed by a fenced YAML block with
+    descriptions resolved as comments inside.
+    """
+    examples = _validated_examples(meta, scope)
+    if not examples:
+        return []
+    if scope.example_depth >= _MAX_EXAMPLE_DEPTH:
+        raise RuntimeError(
+            f"Runaway example nesting at '{scope.render_path}' - "
+            "a type likely applies itself via 'sub' while carrying 'examples'"
+        )
+    blocks = []
+    for entry in examples:
+        block = []
+        if entry.get("desc"):
+            block.extend(_wrap_desc(entry["desc"], 120))
+            block.append("")
+        entry_scope = scope.with_entry_descriptions(entry.get("descriptions"))
+        block.append("```yaml")
+        block.extend(
+            _render_yaml_value(
+                entry["value"], entry_scope, example_opts, depth=0, comment_col=None
+            )
+        )
+        block.append("```")
+        blocks.append(block)
+    return blocks
+
+
+def _render_myst(
+    container,
+    scope,
+    *,
+    config_role,
+    increase_heading,
+    dlist_breakpoint,
+    maxdepth,
+    example_opts,
+):
     ret = []
     # MyST only supports headings up to 6 levels deep
     dlist_breakpoint = min(dlist_breakpoint, 7)
     dlist_breakpoint = max(dlist_breakpoint, increase_heading + 1)
 
-    for key, val in settings.items():
-        path = delimiter.join(prefix + [key])
+    if isinstance(container, Mapping):
+        entries = container.items()
+    else:
+        entries = enumerate(container)
+
+    for key, val in entries:
+        child = scope.child(key)
+        meta = child.meta()
         lines = [""]
         # effectively the number of # in front of the heading
-        depth = len(prefix) + 1 + increase_heading
+        depth = len(child.path) + increase_heading
         if depth > maxdepth:
             continue
         use_heading = depth < dlist_breakpoint
         indent = 0 if use_heading else (depth - dlist_breakpoint) * 4
 
         desc_lines = []
-        meta = {}
-        if path in descriptions:
-            meta = descriptions[path]
-            if not isinstance(meta, Mapping):
-                raise TypeError(f"Wrong meta description at '{path}'")
-            if "myst" in meta:
-                desc_lines = meta["myst"].strip().splitlines()
-            elif "docs" in meta:
-                desc_lines = meta["docs"].strip().splitlines()
-            elif "desc" in meta:
-                desc_lines = meta["desc"].strip().splitlines()
-            if len(desc_lines) == 1:
-                desc_lines = textwrap.wrap(
-                    desc_lines[0], 120, break_long_words=False, break_on_hyphens=False
-                )
-            if not desc_lines and val and not use_heading:
-                # We need some content for the definition list
-                desc_lines = ["(no description)"]
-            if not use_heading and desc_lines:
-                desc_lines = [(indent + 4) * " " + line for line in desc_lines]
-                desc_lines[0] = (
-                    desc_lines[0][:indent] + ":" + desc_lines[0][indent + 1 :]
-                )
+        if "myst" in meta:
+            desc_lines = meta["myst"].strip().splitlines()
+        elif "docs" in meta:
+            desc_lines = meta["docs"].strip().splitlines()
+        elif "desc" in meta:
+            desc_lines = meta["desc"].strip().splitlines()
+        if len(desc_lines) == 1:
+            desc_lines = textwrap.wrap(
+                desc_lines[0], 120, break_long_words=False, break_on_hyphens=False
+            )
 
-        if config_role and (use_heading or desc_lines or val):
+        example_blocks = _myst_example_blocks(meta, child, example_opts)
+        itemwise = _should_render_itemwise(val, child, meta)
+
+        if not desc_lines and (val or example_blocks) and not use_heading:
+            # We need some content for the definition list
+            desc_lines = ["(no description)"]
+        if not use_heading and desc_lines:
+            desc_lines = [(indent + 4) * " " + line for line in desc_lines]
+            desc_lines[0] = desc_lines[0][:indent] + ":" + desc_lines[0][indent + 1 :]
+
+        if config_role and (use_heading or desc_lines or val or example_blocks):
             lines.extend(
-                [indent * " " + f":::{{{config_role}}} {path}", indent * " " + ":::"]
+                [
+                    indent * " " + f":::{{{config_role}}} {child.render_path}",
+                    indent * " " + ":::",
+                ]
             )
             lines.extend([indent * " " + ":::{{cssclass}} conf", indent * " " + ":::"])
         if use_heading:
-            lines.append((len(prefix) + 1 + increase_heading) * "#" + f" `{key}`")
-        elif desc_lines or val:
+            lines.append(depth * "#" + f" `{key}`")
+        elif desc_lines or val or example_blocks:
             lines.append(indent * " " + f"`{key}`")
         else:
             lines = []
 
         lines.extend(desc_lines)
 
-        if val and isinstance(val, Mapping):
+        for block in example_blocks:
+            lines.append("")
+            if use_heading:
+                lines.extend(block)
+            else:
+                lines.extend(
+                    (indent + 4) * " " + block_line if block_line else block_line
+                    for block_line in block
+                )
+
+        if (val and isinstance(val, Mapping)) or itemwise:
             dlist_bp_param = dlist_breakpoint
             maxdepth_param = maxdepth
             if meta.get("dlist"):
                 dlist_bp_param = depth + 1
             if "maxdepth" in meta:
                 maxdepth_param = depth + meta["maxdepth"]
-            sub = myst_with_descriptions(
+            sub = _render_myst(
                 val,
-                descriptions,
-                delimiter=delimiter,
-                prefix=prefix + [key],
+                child,
                 config_role=config_role,
                 increase_heading=increase_heading,
                 dlist_breakpoint=dlist_bp_param,
                 maxdepth=maxdepth_param,
+                example_opts=example_opts,
             )
             if sub:
                 lines.append(sub)

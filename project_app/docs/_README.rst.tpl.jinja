@@ -56,7 +56,7 @@ The following shows an example of ``{= state_root =}`` per-user configuration. I
 {!- if final_user_settings !}
 
   user:
-    {= final_user_settings | yaml_with_descriptions(final_user_descriptions, extra_comment_indent=2) | indent(4) =}
+    {= final_user_settings | yaml_with_descriptions(final_user_descriptions, types=settings_types, extra_comment_indent=2) | indent(4) =}
 {!- else !}
 
   user: {}
@@ -68,7 +68,7 @@ Formula-specific
 .. code-block:: yaml
 
   {= state_root =}:
-    {= final_settings | yaml_with_descriptions(final_descriptions, extra_comment_indent=2) | indent(4) =}
+    {= final_settings | yaml_with_descriptions(final_descriptions, types=settings_types, extra_comment_indent=2) | indent(4) =}
 
 {!- if has_config_template !}
 
