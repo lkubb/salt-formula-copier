@@ -53,8 +53,14 @@ The following shows an example of ``{= state_root =}`` per-user configuration. I
 
 .. code-block:: yaml
 
+{!- if final_user_settings !}
+
   user:
     {= final_user_settings | yaml_with_descriptions(final_user_descriptions, extra_comment_indent=2) | indent(4) =}
+{!- else !}
+
+  user: {}
+{!- endif !}
 
 Formula-specific
 ^^^^^^^^^^^^^^^^

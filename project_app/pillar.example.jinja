@@ -19,8 +19,12 @@ tool_global:
   users:
 
       # The following is global configuration for the user named `user`.
+{!- if final_user_settings !}
     user:
       {= final_user_settings | yaml_with_descriptions(final_user_descriptions, extra_comment_indent=2) | indent(6) =}
+{!- else !}
+    user: {}
+{!- endif !}
 
 {= state_root =}:
 

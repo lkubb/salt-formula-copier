@@ -16,14 +16,18 @@
 ---
 values:
   lookup:
-{!- if default_confdir_mac != default_confdir !}
+{!- if default_confdir_mac != default_confdir
+    and "paths" not in lookup_defaults_exclude
+    and "paths:confdir" not in lookup_defaults_exclude !}
     paths:
-      confdir: '{= default_confdir_mac =}'
+      confdir: {= default_confdir_mac | yaml =}
 {!- endif !}
+{!- if "pkg" not in lookup_defaults_exclude !}
     pkg:
-{!- if mac_cask !}
+{!-   if mac_cask and "pkg:name" not in lookup_defaults_exclude !}
       name: homebrew/cask/{= pkg =}
-{!- endif !}
+{!-   endif !}
       manager: brew
+{!- endif !}
     rootgroup: {{ salt["cmd.run"]("stat -f '%Sg' /dev/console") }}
 ...

@@ -28,7 +28,7 @@ default_lookup:
   default: |
     {!- if flavor == "app" !}
     pkg:
-      name: {= pkg =}
+      name: {= pkg | yaml =}
     {!-   if needs_repo !}
       enable_repo:
         - stable
@@ -43,7 +43,7 @@ default_lookup:
     {!-   endif !}
     {!-   if has_service !}
     service:
-      name: {= pkg =}
+      name: {= pkg | yaml =}
     {!-   endif !}
 
 
@@ -52,7 +52,7 @@ default_lookup:
     compose:
       create_pod: null
       pod_args: null
-      project_name: {= project_name =}
+      project_name: {= project_name | yaml =}
       remove_orphans: true
       build: false
       build_args: null
@@ -74,7 +74,7 @@ default_lookup:
     user:
       groups: []
       home: null
-      name: {= project_name =}
+      name: {= project_name | yaml =}
       shell: /usr/sbin/nologin
       uid: null
       gid: null
@@ -84,22 +84,22 @@ default_lookup:
     rootgroup: root
     {!-   if pkg !}
     pkg:
-      name: {= pkg =}
+      name: {= pkg | yaml =}
     {!-   endif !}
     {!-   if needs_repo !}
     enablerepo:
       stable: true
     {!-   endif !}
     {!-   if config !}
-    config: {= config =}
+    config: {= config | yaml =}
     {!-   endif !}
     {!-   if service !}
     service:
-      name: {= service =}
+      name: {= service | yaml =}
     {!-   endif !}
     {!-   if subcomponent and subcomponent_config !}
     {= subcomponent =}:
-      config: {= subcomponent_config =}
+      config: {= subcomponent_config | yaml =}
     {!-   endif !}
     {!- endif !}
 
@@ -240,32 +240,94 @@ default_user_descriptions:
     {}
     {!- endif !}
 
+# =================================================
+# | Flavor default exclusions                     |
+# =================================================
+# The `merge` of flavor defaults with the corresponding answers cannot
+# delete keys. These multiselect questions allow consumers to unset
+# specific flavor defaults, e.g. when a value is provided per-OS in
+# `parameters/os_family/*` or computed at runtime instead.
+# Exclusions are applied before merging the consumer answers, hence
+# an excluded path can still be re-added with a custom value.
+
+lookup_defaults_exclude:
+  type: str
+  multiselect: true
+  choices: '{= default_lookup | flatten_dict(include_intermediates=True) | list | to_json =}'
+  default: []
+  when: '{= default_lookup | length > 0 =}'
+  help: >
+    Flavor-provided lookup defaults to omit from `parameters/defaults.yaml`.
+    Selecting an intermediate path removes the whole subtree.
+
+settings_defaults_exclude:
+  type: str
+  multiselect: true
+  choices: '{= default_settings | flatten_dict(include_intermediates=True) | list | to_json =}'
+  default: []
+  when: '{= default_settings | length > 0 =}'
+  help: >
+    Flavor-provided settings defaults to omit from the formula configuration.
+    Selecting an intermediate path removes the whole subtree.
+
+user_settings_defaults_exclude:
+  type: str
+  multiselect: true
+  choices: '{= default_user_settings | flatten_dict(include_intermediates=True) | list | to_json =}'
+  default: []
+  when: '{= flavor == "app" and default_user_settings | length > 0 =}'
+  help: >
+    Flavor-provided per-user settings defaults to omit from the
+    per-user configuration. Selecting an intermediate path removes the whole subtree.
+
+# =================================================
+# | Final merged values                           |
+# =================================================
+
 final_user_settings:
   type: json
   when: false
   default: >-
+    {!- set user_defaults = default_user_settings | remove_paths(user_settings_defaults_exclude) !}
     {!- if user_settings !}
-    {= default_user_settings | merge({abbr_pysafe: user_settings}) | to_json =}
+    {= user_defaults | merge({abbr_pysafe: user_settings}) | to_json =}
     {!- else !}
-    {= default_user_settings | to_json =}
+    {= user_defaults | to_json =}
     {!- endif !}
 
 final_user_descriptions:
   type: json
   when: false
-  default: '{= default_user_descriptions | merge(user_settings_descriptions) | to_json =}'
+  default: '{= default_user_descriptions | remove_paths(user_settings_defaults_exclude, flat=True) | merge(user_settings_descriptions) | to_json =}'
 
 final_settings:
   type: json
   when: false
-  default: '{= default_settings | merge(settings) | to_json =}'
+  default: '{= default_settings | remove_paths(settings_defaults_exclude) | merge(settings) | to_json =}'
 
 final_lookup:
   type: json
   when: false
-  default: '{= default_lookup | merge(lookup) | to_json =}'
+  default: '{= default_lookup | remove_paths(lookup_defaults_exclude) | merge(lookup) | to_json =}'
 
 final_descriptions:
   type: json
   when: false
-  default: '{= default_descriptions | merge(settings_descriptions) | to_json =}'
+  default: '{= default_descriptions | remove_paths(settings_defaults_exclude, flat=True) | merge(settings_descriptions) | to_json =}'
+
+# Whether `parameters/defaults.yaml` contains (Salt runtime) Jinja and thus
+# needs to be generated as a `defaults.yaml.jinja` template. Jinja-bearing
+# values are dumped as plain scalars there (`yaml(plain_jinja=true)`), so the
+# file is only valid YAML after Salt's render pass.
+defaults_tpl:
+  type: bool
+  when: false
+  default: >-
+    {!- set blob = [final_lookup | to_json] !}
+    {!- if (flavor == "app" and settings_in_defaults and final_settings)
+        or (flavor == "general" and final_settings)
+        or flavor == "compose" !}
+    {!-   do blob.append(final_settings | to_json) !}
+    {!- endif !}
+    {!- set blob = blob | join !}
+    {= "{{" in blob or "{%" in blob or "{#" in blob =}

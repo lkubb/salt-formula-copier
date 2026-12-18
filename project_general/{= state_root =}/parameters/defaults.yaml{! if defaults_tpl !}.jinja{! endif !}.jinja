@@ -3,9 +3,9 @@
 # Set default values.
 ---
 values:
-  {= {"lookup": final_lookup} | yaml | indent(2) =}
+  {= {"lookup": final_lookup} | yaml(plain_jinja=true) | indent(2) =}
 {!- if final_settings !}
-  {= final_settings | yaml | indent(2) =}
+  {= final_settings | yaml(plain_jinja=true) | indent(2) =}
 {!- endif !}
   tofs:
     files_switch:

@@ -1,0 +1,13 @@
+# vim: ft=yaml
+#
+# Set default values.
+---
+values:
+  {= {"lookup": final_lookup} | yaml(plain_jinja=true) | indent(2) =}
+  {= final_settings | yaml(plain_jinja=true) | indent(2) =}
+  tofs:
+    files_switch:
+      - id
+      - roles
+      - os_family
+...

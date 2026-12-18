@@ -33,7 +33,10 @@ class YamlDumper(Extension):
         environment.filters["yaml"] = dump_yaml
 
 
-def dump_yaml(data, flow_style=False, indent=0, sort_keys=False):
+def dump_yaml(data, flow_style=False, indent=0, sort_keys=False, plain_jinja=False):
+    jinja_scalars = {}
+    if plain_jinja:
+        data = _extract_jinja_scalars(data, jinja_scalars)
     ret = yaml.dump(
         data,
         Dumper=OpinionatedYamlDumper,
@@ -46,13 +49,42 @@ def dump_yaml(data, flow_style=False, indent=0, sort_keys=False):
         # only strip the document-end marker when it is a standalone line,
         # not an ellipsis that is part of the final value
         ret = ret.removesuffix("...\n")
-    return ret.strip()
+    ret = ret.strip()
+    for token, orig in jinja_scalars.items():
+        ret = ret.replace(token, orig)
+    return ret
+
+
+JINJA_MARKERS = ("{{", "{%", "{#")
+
+
+def _extract_jinja_scalars(data, store):
+    """
+    Replace single-line string values bearing (Salt runtime) Jinja syntax
+    with plain-safe placeholder tokens, which are substituted back verbatim
+    after dumping. This avoids PyYAML quoting them (which would force the
+    rendered result into a string) and corrupting embedded single quotes
+    via ``''``-doubling. Multiline strings keep their block style, which
+    already preserves Jinja verbatim.
+    """
+    if isinstance(data, str):
+        if len(data.splitlines()) == 1 and any(mrk in data for mrk in JINJA_MARKERS):
+            token = f"ZZPLAINJINJAZZ{len(store)}ZZ"
+            store[token] = data
+            return token
+        return data
+    if isinstance(data, Mapping):
+        return {key: _extract_jinja_scalars(val, store) for key, val in data.items()}
+    if isinstance(data, Sequence):
+        return [_extract_jinja_scalars(val, store) for val in data]
+    return data
 
 
 class RecursiveData(Extension):
     def __init__(self, environment):
         super().__init__(environment)
         environment.filters["merge"] = merge
+        environment.filters["remove_paths"] = remove_paths
         environment.filters["traverse"] = traverse
         environment.filters["flatten_dict"] = flatten_dict
         environment.filters["describes"] = describes
@@ -105,6 +137,51 @@ def update(dest, upd, recursive_update=True, merge_lists=False):
     for k in upd:
         dest[k] = upd[k]
     return dest
+
+
+def remove_paths(data, paths, *, delimiter=":", flat=False):
+    """
+    Remove a list of delimited paths from a mapping.
+    Missing paths are ignored, mappings that become empty because of a
+    removal are pruned. Does not modify in-place.
+
+    With ``flat``, the mapping's top-level keys are treated as already
+    flattened paths (like ``settings_descriptions``): keys equal to a given
+    path or below it are removed.
+    """
+    res = copy.deepcopy(data)
+    if not isinstance(res, Mapping):
+        raise TypeError("Cannot remove paths from non-dict types")
+    if flat:
+        return {
+            key: val
+            for key, val in res.items()
+            if not any(
+                key == path or key.startswith(path + delimiter) for path in paths
+            )
+        }
+    for path in paths:
+        parts = path.split(delimiter) if isinstance(path, str) else list(path)
+        if parts:
+            _remove_path(res, parts)
+    return res
+
+
+def _remove_path(data, parts):
+    """
+    Remove a single key path from a nested mapping, pruning emptied parents.
+    Returns whether a key was removed.
+    """
+    key, *rest = parts
+    if not isinstance(data, Mapping) or key not in data:
+        return False
+    if not rest:
+        del data[key]
+        return True
+    removed = _remove_path(data[key], rest)
+    if removed and isinstance(data[key], Mapping) and not data[key]:
+        del data[key]
+    return removed
 
 
 def traverse(data, key, default=None, *, delimiter=":"):
