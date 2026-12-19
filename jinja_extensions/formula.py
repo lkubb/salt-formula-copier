@@ -618,6 +618,13 @@ def _validated_examples(meta, scope):
     return examples
 
 
+def _dump_key(key):
+    """Render a mapping key through the YAML dumper so reserved scalars
+    ('*', 'yes', '1', keys containing ':') stay quoted and the output
+    remains valid YAML."""
+    return f"{dump_yaml(key)}:"
+
+
 def _render_yaml_mapping(mapping, scope, opts, *, depth, comment_col, marker=None):
     lines = []
     for key, val in mapping.items():
@@ -628,7 +635,7 @@ def _render_yaml_mapping(mapping, scope, opts, *, depth, comment_col, marker=Non
         )
         if isinstance(val, Mapping) and val:
             lines.extend(
-                _yaml_lines([f"{key}:"], depth, comment_col, opts, marker=marker)
+                _yaml_lines([_dump_key(key)], depth, comment_col, opts, marker=marker)
             )
             lines.extend(
                 _render_yaml_mapping(
@@ -637,7 +644,7 @@ def _render_yaml_mapping(mapping, scope, opts, *, depth, comment_col, marker=Non
             )
         elif _should_render_itemwise(val, child, meta):
             lines.extend(
-                _yaml_lines([f"{key}:"], depth, comment_col, opts, marker=marker)
+                _yaml_lines([_dump_key(key)], depth, comment_col, opts, marker=marker)
             )
             lines.extend(
                 _render_yaml_list(

@@ -453,3 +453,30 @@ def test_self_referential_type_terminates(formula):
     out = formula.yaml_with_descriptions(settings, descs, types=types)
     assert out.count("# An entry.") == 2
     assert "# Children." in out
+
+
+def test_mapping_keys_are_yaml_quoted(formula):
+    """
+    Mapping keys must round-trip through the dumper: reserved scalars like
+    `*` (SSH `Host *` in tool-ssh), booleans and numbers would otherwise
+    render unquoted and break the output's YAML validity.
+    """
+    import yaml
+
+    settings = {
+        "config": {
+            "Hosts": {
+                "*": {"ForwardAgent": False},
+                "yes": {"Port": 22},
+                5: {"User": "u"},
+            },
+        },
+    }
+    # desc inside forces keywise rendering of the mapping
+    descs = {"config:Hosts:*:ForwardAgent": {"desc": "No agent forwarding."}}
+    out = formula.yaml_with_descriptions(settings, descs, extra_comment_indent=2)
+    parsed = yaml.safe_load(out)
+    assert parsed["config"]["Hosts"]["*"] == {"ForwardAgent": False}
+    assert parsed["config"]["Hosts"]["yes"] == {"Port": 22}
+    assert parsed["config"]["Hosts"][5] == {"User": "u"}
+    assert "'*':" in out
