@@ -18,7 +18,7 @@
   file.recurse:
     - name: {{ user["_{= abbr_pysafe =}"].confdir }}
     - source: {{ files_switch(
-                    ["{= xdg_dirname =}"],
+                    ["{= configsync_dirname =}"],
                     lookup="{= service_name =} configuration is synced for user '{}'".format(user.name),
                     config={= abbr_pysafe =},
                     path_prefix="dotconfig",

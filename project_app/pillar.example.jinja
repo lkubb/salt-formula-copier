@@ -71,6 +71,6 @@ tool_global:
     # given for the state
     source_files:
       {= service_name =} config file is managed for user 'user':
-        - '{= xdg_conffile =}'
-        - '{= xdg_conffile =}.jinja'
+        - '{= xdg_conffile or default_conffile.lstrip(".") =}'
+        - '{= xdg_conffile or default_conffile.lstrip(".") =}.jinja'
 {!- endif !}

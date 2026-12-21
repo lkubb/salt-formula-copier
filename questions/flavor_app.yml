@@ -98,7 +98,7 @@ xdg_dirname:
   type: str
   help: >
     The name of the directory in XDG dirs for this app (e.g. `git`).
-  default: '{= pkg =}'
+  default: '{= default_confdir.split("/")[-1].lstrip(".") or pkg =}'
   when: '{= has_xdg and flavor == "app" =}'
   validator: >
     {!- if (xdg_dirname | trim) != xdg_dirname !}
@@ -125,6 +125,24 @@ has_configsync:
     Whether the formula provides automatic syncing of configuration files from a dotfiles repository.
   default: true
   when: '{= flavor == "app" =}'
+
+# Separate from xdg_dirname because formulae without XDG logic never get asked
+# for that one. Its (default_confdir-derived) default is still the best guess
+# then (tool-ssh: pkg openssh, but .ssh -> ssh), though not always the intended
+# name (tool-iterm2: Library/Preferences -> Preferences, wants iterm2).
+configsync_dirname:
+  type: str
+  help: >
+    The name of the directory inside `salt://dotconfig/<scope>/` that holds
+    this app's configuration files in a dotfiles repository (e.g. `git`).
+  default: '{= xdg_dirname =}'
+  when: '{= has_configsync and flavor == "app" =}'
+  validator: >
+    {!- if not configsync_dirname !}
+    Must not be empty
+    {!- elif (configsync_dirname | trim) != configsync_dirname !}
+    No leading/trailing whitespace
+    {!- endif !}
 
 has_config_template:
   type: bool

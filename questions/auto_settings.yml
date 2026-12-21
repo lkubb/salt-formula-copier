@@ -213,14 +213,14 @@ default_user_descriptions:
         Note that for user matching to work, you need to install `saltext-formula`.
         Can be bool or mapping.
         Overview in descending priority:
-        salt://dotconfig/id/<minion_id>/users/<user>/{= xdg_dirname =}
-        salt://dotconfig/id/<minion_id>/{= xdg_dirname =}
-        salt://dotconfig/roles/<each custom `role` config>/users/{= xdg_dirname =}
-        salt://dotconfig/roles/<each custom `role` config>/{= xdg_dirname =}
-        salt://dotconfig/os_family/<os_family>/users/<user>/{= xdg_dirname =}
-        salt://dotconfig/os_family/<os_family>/{= xdg_dirname =}
-        salt://dotconfig/users/<user>/{= xdg_dirname =}
-        salt://dotconfig/default/{= xdg_dirname =}
+        salt://dotconfig/id/<minion_id>/users/<user>/{= configsync_dirname =}
+        salt://dotconfig/id/<minion_id>/{= configsync_dirname =}
+        salt://dotconfig/roles/<each custom `role` config>/users/{= configsync_dirname =}
+        salt://dotconfig/roles/<each custom `role` config>/{= configsync_dirname =}
+        salt://dotconfig/os_family/<os_family>/users/<user>/{= configsync_dirname =}
+        salt://dotconfig/os_family/<os_family>/{= configsync_dirname =}
+        salt://dotconfig/users/<user>/{= configsync_dirname =}
+        salt://dotconfig/default/{= configsync_dirname =}
     dotconfig:file_mode:
       desc: 'default: keep destination or salt umask (new)'
     dotconfig:dir_mode:

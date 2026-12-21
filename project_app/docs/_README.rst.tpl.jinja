@@ -83,12 +83,12 @@ Dotfiles
 ~~~~~~~~
 ``{= state_root =}.config.sync`` will recursively apply templates from
 
-* ``salt://dotconfig/<minion_id>/<user>/{= xdg_dirname =}``
-* ``salt://dotconfig/<minion_id>/{= xdg_dirname =}``
-* ``salt://dotconfig/<os_family>/<user>/{= xdg_dirname =}``
-* ``salt://dotconfig/<os_family>/{= xdg_dirname =}``
-* ``salt://dotconfig/default/<user>/{= xdg_dirname =}``
-* ``salt://dotconfig/default/{= xdg_dirname =}``
+* ``salt://dotconfig/<minion_id>/<user>/{= configsync_dirname =}``
+* ``salt://dotconfig/<minion_id>/{= configsync_dirname =}``
+* ``salt://dotconfig/<os_family>/<user>/{= configsync_dirname =}``
+* ``salt://dotconfig/<os_family>/{= configsync_dirname =}``
+* ``salt://dotconfig/default/<user>/{= configsync_dirname =}``
+* ``salt://dotconfig/default/{= configsync_dirname =}``
 
 to the user's config dir for every user that has it enabled (see ``user.dotconfig``). The target folder will not be cleaned by default (ie files in the target that are absent from the user's dotconfig will stay).
 
