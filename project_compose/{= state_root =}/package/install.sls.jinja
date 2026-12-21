@@ -80,7 +80,6 @@
     - group: {{ {= abbr_pysafe =}.lookup.rootgroup }}
     - makedirs: true
     - template: jinja
-    - makedirs: true
     - context:
         {= abbr_pysafe =}: {{ {= abbr_pysafe =} | json }}
 

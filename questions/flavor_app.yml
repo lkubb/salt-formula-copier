@@ -83,10 +83,10 @@ default_conffile:
   help: >
     The name of the default configuration file. Example: `.gitconfig`.
   default: >-
-    {!- if not has_conffile_only or not needs_xdg_help !}
-    {=- "config" -=}
-    {!- else !}
+    {!- if has_conffile_only and (needs_xdg_help or not has_xdg) !}
     {=- "." ~ pkg -=}
+    {!- else !}
+    {=- "config" -=}
     {!- endif !}
   when: '{= flavor == "app" =}'
   validator: >

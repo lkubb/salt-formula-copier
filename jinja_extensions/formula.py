@@ -26,7 +26,18 @@ class OpinionatedYamlDumper(yaml.SafeDumper):
         return super().increase_indent(flow=flow, indentless=False)
 
 
+class _LiteralStr(str):
+    """
+    A string that is always dumped as a literal block scalar.
+    """
+
+
+def represent_literal_str(dumper, data):
+    return dumper.represent_scalar("tag:yaml.org,2002:str", str(data), style="|")
+
+
 OpinionatedYamlDumper.add_representer(str, represent_str)
+OpinionatedYamlDumper.add_representer(_LiteralStr, represent_literal_str)
 
 
 class YamlDumper(Extension):
@@ -36,6 +47,15 @@ class YamlDumper(Extension):
 
 
 def dump_yaml(data, flow_style=False, indent=0, sort_keys=False, plain_jinja=False):
+    """
+    Dump data as YAML.
+
+    plain_jinja
+        The output is going to be rendered as a (Salt runtime) Jinja template:
+        Jinja in string values is preserved verbatim instead of being quoted,
+        see ``_extract_jinja_scalars``. Only set this when the target file
+        really is a template.
+    """
     jinja_scalars = {}
     if plain_jinja:
         data = _extract_jinja_scalars(data, jinja_scalars)
@@ -57,7 +77,28 @@ def dump_yaml(data, flow_style=False, indent=0, sort_keys=False, plain_jinja=Fal
     return ret
 
 
-JINJA_MARKERS = ("{{", "{%", "{#")
+_JINJA_OPENER = re.compile(r"\{[{%#]")
+# A complete Jinja expression/statement/comment. A lone opening marker does
+# not make a string Jinja, e.g. the shell syntax ``${#arr[@]}`` contains ``{#``.
+_JINJA_CONSTRUCT = re.compile(r"\{\{.*?\}\}|\{%.*?%\}|\{#.*?#\}", re.DOTALL)
+# YAML indicators in the literal parts of a Jinja-bearing string that would
+# change its meaning when dumped unquoted: a comment start, a mapping value
+# indicator or a leading block sequence/complex key indicator.
+_PLAIN_HAZARD = re.compile(r"(^|\s)#|:(\s|$)|^[-?](\s|$)")
+
+
+def has_jinja(data):
+    """
+    Whether any string inside (nested) data, including mapping keys,
+    contains a complete (Salt runtime) Jinja construct.
+    """
+    if isinstance(data, str):
+        return bool(_JINJA_CONSTRUCT.search(data))
+    if isinstance(data, Mapping):
+        return any(has_jinja(key) or has_jinja(val) for key, val in data.items())
+    if isinstance(data, Sequence):
+        return any(has_jinja(val) for val in data)
+    return False
 
 
 def _extract_jinja_scalars(data, store):
@@ -68,9 +109,33 @@ def _extract_jinja_scalars(data, store):
     rendered result into a string) and corrupting embedded single quotes
     via ``''``-doubling. Multiline strings keep their block style, which
     already preserves Jinja verbatim.
+
+    When the text around the Jinja would be read as YAML syntax if left
+    unquoted (``{{ x }} # no comment``, ``{{ a }}: b``, ``- {{ c }}``), the
+    string is dumped as a literal block scalar instead. That keeps it a
+    string without any quote escaping that could break the Jinja.
+
+    Strings without Jinja that contain a lone opening marker (``${#arr[@]}``)
+    are escaped, since the dump is rendered as a template.
     """
     if isinstance(data, str):
-        if len(data.splitlines()) == 1 and any(mrk in data for mrk in JINJA_MARKERS):
+        if not _JINJA_CONSTRUCT.search(data):
+            if not _JINJA_OPENER.search(data):
+                return data
+            if data.splitlines() != [data]:
+                # With line breaks: force a block scalar (the dumper falls back
+                # to double quotes), neither of which escapes single quotes.
+                # No block tags (trim_blocks would eat line breaks) and no
+                # spaces (the dumper could fold there).
+                return _LiteralStr(
+                    _JINJA_OPENER.sub(lambda mrk: f"{{{{'{mrk.group()}'}}}}", data)
+                )
+            # Never dumped as a plain scalar because of the leading brace.
+            # Any quote escaping passes through the raw block unchanged.
+            return f"{{% raw %}}{data}{{% endraw %}}"
+        if len(data.splitlines()) == 1:
+            if _PLAIN_HAZARD.search(_JINJA_CONSTRUCT.sub("J", data)):
+                return _LiteralStr(data)
             token = f"ZZPLAINJINJAZZ{len(store)}ZZ"
             store[token] = data
             return token
@@ -91,6 +156,7 @@ class RecursiveData(Extension):
         environment.filters["remove_paths"] = remove_paths
         environment.filters["traverse"] = traverse
         environment.filters["flatten_dict"] = flatten_dict
+        environment.filters["has_jinja"] = has_jinja
         environment.filters["yaml_with_descriptions"] = yaml_with_descriptions
         environment.filters["myst_with_descriptions"] = myst_with_descriptions
 
@@ -677,8 +743,16 @@ def _validated_examples(meta, scope):
 def _dump_key(key):
     """Render a mapping key through the YAML dumper so reserved scalars
     ('*', 'yes', '1', keys containing ':') stay quoted and the output
-    remains valid YAML."""
-    return f"{dump_yaml(key)}:"
+    remains valid YAML. The key is never folded or dumped in block style,
+    it needs to stay on a single line."""
+    # only double quotes can express line breaks on a single line
+    style = '"' if isinstance(key, str) and len(key.splitlines()) > 1 else None
+    ret = yaml.dump(
+        key, Dumper=yaml.SafeDumper, width=float("inf"), default_style=style
+    )
+    if ret.endswith("\n...\n"):
+        ret = ret[:-4]
+    return f"{ret.strip()}:"
 
 
 def _render_yaml_mapping(mapping, scope, opts, *, depth, comment_col, marker=None):
@@ -982,12 +1056,11 @@ def _render_myst(
         indent = 0 if use_heading else (depth - dlist_breakpoint) * 4
 
         desc_lines = []
-        if "myst" in meta:
-            desc_lines = meta["myst"].strip().splitlines()
-        elif "docs" in meta:
-            desc_lines = meta["docs"].strip().splitlines()
-        elif "desc" in meta:
-            desc_lines = meta["desc"].strip().splitlines()
+        for field in ("myst", "docs", "desc"):
+            if field in meta:
+                # null is treated like an empty description
+                desc_lines = (meta[field] or "").strip().splitlines()
+                break
         if len(desc_lines) == 1:
             desc_lines = textwrap.wrap(
                 desc_lines[0], 120, break_long_words=False, break_on_hyphens=False

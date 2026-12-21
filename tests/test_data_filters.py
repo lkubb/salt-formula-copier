@@ -1,5 +1,6 @@
 import jinja2
 import pytest
+import yaml
 
 
 def test_flatten_dict_stringifies_keys(formula):
@@ -84,3 +85,83 @@ def test_merge_descriptions_otherwise_merges_like_merge(formula):
         "c": {"desc": "New."},
     }
     assert formula.merge_descriptions(defaults, {}) == defaults
+
+
+@pytest.mark.parametrize(
+    "value",
+    [
+        "{{ grains.os }}",
+        "{{ salt['grains.get']('os') }}",
+        "/opt/{{ grains.id }}/data",
+        "{% if x %}a{% endif %}",
+        "x:{{ port }}",
+        "{{ a }}#{{ b }}",
+    ],
+)
+def test_plain_jinja_dumps_verbatim(formula, value):
+    assert formula.dump_yaml({"key": value}, plain_jinja=True) == f"key: {value}"
+
+
+@pytest.mark.parametrize(
+    "value",
+    [
+        "{{ x }} # not a comment",
+        "# {{ x }}",
+        "{{ a }}: {{ b }}",
+        "{{ a }}:",
+        "- {{ dash }}",
+        "? {{ key }}",
+        "{{ salt['a']('b') }} # \"both\" quote 'styles'",
+    ],
+)
+def test_plain_jinja_keeps_ambiguous_strings_intact(formula, value):
+    # literal YAML indicators around the Jinja must not truncate/restructure
+    # the value, and no quote escaping may touch the Jinja itself
+    out = formula.dump_yaml({"key": value, "items": [value]}, plain_jinja=True)
+    assert value in out
+    assert yaml.safe_load(out) == {"key": value, "items": [value]}
+
+
+@pytest.mark.parametrize(
+    "data,expected",
+    [
+        ({"a": "{{ x }}"}, True),
+        ({"a": ["b", {"c": "{% if x %}"}]}, True),
+        ({"a": "multi\n{# comment #}\nline"}, True),
+        ({"{{ key }}": 1}, True),
+        ({"a": "echo ${#arr[@]}"}, False),
+        ({"a": "{{ unclosed", "b": "100 {% done"}, False),
+        ({"a": 1, "b": None, "c": [True, 2.5]}, False),
+    ],
+)
+def test_has_jinja(formula, data, expected):
+    assert formula.has_jinja(data) is expected
+
+
+@pytest.mark.parametrize(
+    "value",
+    [
+        "echo ${#arr[@]}",
+        "{# starts with it",
+        "it's 100 {% of \"both\" quote 'styles'",
+        "unicode \u00e9 {{ unclosed",
+        "trailing newline {#\n",
+        "multi\nline {# string\n",
+        "multi\n{{{ line with 'quotes' {%\nand trailing space \n",
+    ],
+)
+@pytest.mark.parametrize("trim_blocks", [False, True])
+def test_lone_jinja_marker_survives_template_rendering(formula, value, trim_blocks):
+    # in a template, a lone opening marker would start an unclosed construct
+    # (the value is not placed last since the dump is stripped as a whole)
+    data = {"cmd": value, "items": [value], "real": "{{ grains.os }}"}
+    out = formula.dump_yaml(data, plain_jinja=True)
+    env = jinja2.Environment(trim_blocks=trim_blocks, lstrip_blocks=trim_blocks)
+    rendered = env.from_string(out).render(grains={"os": "Debian"})
+    assert yaml.safe_load(rendered) == {**data, "real": "Debian"}
+
+
+def test_lone_jinja_marker_is_untouched_outside_templates(formula):
+    data = {"cmd": "echo ${#arr[@]}"}
+    assert formula.has_jinja(data) is False
+    assert formula.dump_yaml(data) == "cmd: echo ${#arr[@]}"

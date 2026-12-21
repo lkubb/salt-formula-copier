@@ -324,17 +324,16 @@ final_descriptions:
 
 # Whether `parameters/defaults.yaml` contains (Salt runtime) Jinja and thus
 # needs to be generated as a `defaults.yaml.jinja` template. Jinja-bearing
-# values are dumped as plain scalars there (`yaml(plain_jinja=true)`), so the
-# file is only valid YAML after Salt's render pass.
+# values are dumped as plain scalars there (`yaml(plain_jinja=defaults_tpl)`),
+# so the file is only valid YAML after Salt's render pass.
 defaults_tpl:
   type: bool
   when: false
   default: >-
-    {!- set blob = [final_lookup | to_json] !}
+    {!- set blob = [final_lookup] !}
     {!- if (flavor == "app" and settings_in_defaults and final_settings)
         or (flavor == "general" and final_settings)
         or flavor == "compose" !}
-    {!-   do blob.append(final_settings | to_json) !}
+    {!-   do blob.append(final_settings) !}
     {!- endif !}
-    {!- set blob = blob | join !}
-    {= "{{" in blob or "{%" in blob or "{#" in blob =}
+    {= blob | has_jinja =}

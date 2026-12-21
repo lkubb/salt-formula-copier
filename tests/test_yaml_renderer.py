@@ -480,3 +480,25 @@ def test_mapping_keys_are_yaml_quoted(formula):
     assert parsed["config"]["Hosts"]["yes"] == {"Port": 22}
     assert parsed["config"]["Hosts"][5] == {"User": "u"}
     assert "'*':" in out
+
+
+def test_long_and_multiline_mapping_keys_stay_on_one_line(formula):
+    """
+    Keys are written in front of a colon, so the dumper must neither fold
+    long ones (default width is 80) nor use block style for multiline ones.
+    """
+    import yaml
+
+    long_key = " ".join(["word"] * 40)
+    multiline_key = "first\nsecond"
+    settings = {"config": {long_key: {"a": 1}, multiline_key: {"b": 2}, "plain": 3}}
+    # desc inside forces keywise rendering of the mapping
+    descs = {
+        f"config:{long_key}:a": {"desc": "Long."},
+        f"config:{multiline_key}:b": {"desc": "Multi."},
+    }
+    out = formula.yaml_with_descriptions(settings, descs)
+    assert f"  {long_key}:\n" in out
+    assert "# Long." in out
+    assert "# Multi." in out
+    assert yaml.safe_load(out) == settings

@@ -140,3 +140,18 @@ def test_myst_priority_and_dlist_maxdepth_unchanged(formula):
     assert "myst-text" in out
     assert "docs-text" not in out
     assert "`c`" not in out
+
+
+def test_null_descriptions_are_treated_as_empty(formula):
+    # the YAML renderer tolerates `desc: null`, the docs must not crash on it
+    settings = {"a": 1, "b": 2, "c": 3}
+    descs = {
+        "a": {"desc": None},
+        "b": {"desc": "plain", "myst": None},
+        "c": {"docs": None, "desc": "plain"},
+    }
+    out = formula.myst_with_descriptions(settings, descs)
+    assert "## `a`" in out
+    # as with an empty string, a present higher-priority field wins
+    assert "plain" not in out
+    assert formula.yaml_with_descriptions(settings, descs).count("# plain") == 2
