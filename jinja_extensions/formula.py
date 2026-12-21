@@ -962,7 +962,7 @@ def _render_myst(
                     indent * " " + ":::",
                 ]
             )
-            lines.extend([indent * " " + ":::{{cssclass}} conf", indent * " " + ":::"])
+            lines.extend([indent * " " + ":::{cssclass} conf", indent * " " + ":::"])
         if use_heading:
             lines.append(depth * "#" + f" `{key}`")
         elif desc_lines or val or example_blocks:

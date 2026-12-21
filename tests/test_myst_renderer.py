@@ -13,6 +13,16 @@ def test_basic_headings_and_descs(formula):
     assert "The package." in out
 
 
+def test_conf_css_class_directive(formula):
+    # regression: a lost f-string prefix emitted literal doubled braces,
+    # which MyST reports as an unknown directive
+    out = formula.myst_with_descriptions(
+        {"install": {"pkg": "name"}}, {"install": {"desc": "Installation settings."}}
+    )
+    assert out.count(":::{cssclass} conf") == 2
+    assert "{{" not in out
+
+
 def test_example_fence(formula):
     settings = {"tables": {}}
     descs = {
