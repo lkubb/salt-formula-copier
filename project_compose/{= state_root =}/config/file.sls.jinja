@@ -12,7 +12,7 @@ include:
   file.managed:
     - names:
 {!- for cnt in containers.split(",") !}
-      - {{ {= abbr_pysafe =}.lookup.paths.config_{= cnt =} }}:
+      - {{ {= [abbr_pysafe, "lookup", "paths", "config_" ~ cnt] | jinja_ref =} }}:
         - source: {{ files_switch(
                         ["{= cnt =}.env", "{= cnt =}.env.j2"],
                         config={= abbr_pysafe =},

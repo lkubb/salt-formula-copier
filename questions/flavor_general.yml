@@ -18,6 +18,10 @@ subcomponent:
   help: >
     The name of a subcomponent, if applicable. Leave empty to skip.
   default: ''
+  validator: >-
+    {!- if subcomponent and not (subcomponent | regex_search("^[A-Za-z0-9_][A-Za-z0-9_-]*$")) !}
+    Must only contain letters, digits, underscores and hyphens (it becomes an SLS name).
+    {!- endif !}
   when: '{= flavor == "general" =}'
 
 subcomponent_config:

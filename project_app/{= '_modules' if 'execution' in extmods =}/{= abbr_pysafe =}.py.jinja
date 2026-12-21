@@ -9,7 +9,7 @@ import json
 import salt.utils.platform
 from salt.exceptions import CommandExecutionError
 
-__virtualname__ = "{= service_abbr =}"
+__virtualname__ = "{= abbr_pysafe =}"
 
 
 def __virtual__():
@@ -37,7 +37,7 @@ def is_installed(name, user=None):
 
     .. code-block:: bash
 
-        salt '*' {= service_abbr =}.is_installed example user=user
+        salt '*' {= abbr_pysafe =}.is_installed example user=user
 
     name
         The name of the package to check.
@@ -58,7 +58,7 @@ def install(name, user=None):
 
     .. code-block:: bash
 
-        salt '*' {= service_abbr =}.install example user=user
+        salt '*' {= abbr_pysafe =}.install example user=user
 
     name
         The name of the package to install.
@@ -81,7 +81,7 @@ def remove(name, user=None):
 
     .. code-block:: bash
 
-        salt '*' {= service_abbr =}.remove example user=user
+        salt '*' {= abbr_pysafe =}.remove example user=user
 
     name
         The name of the package to remove.
@@ -104,7 +104,7 @@ def upgrade(name, user=None):
 
     .. code-block:: bash
 
-        salt '*' {= service_abbr =}.upgrade example user=user
+        salt '*' {= abbr_pysafe =}.upgrade example user=user
 
     name
         The name of the package to upgrade.

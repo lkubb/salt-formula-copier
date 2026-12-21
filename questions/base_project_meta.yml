@@ -75,8 +75,8 @@ docs_url:
   type: str
   help: The project's documentation URL (optional)
   default: >-
-    {!- if deploy_docs != "never" -!}
-      {!- set repo_parts = source_url.split("github.com/")[1].split("/") -!}
+    {!- set repo_parts = (source_url.split("github.com/")[1:] | first | default("")).split("/") | select | list -!}
+    {!- if deploy_docs != "never" and repo_parts | length > 1 -!}
       {=- "https://{}.github.io/{}/".format(repo_parts[0], repo_parts[1]) -=}
     {!- endif -!}
   validator: >-

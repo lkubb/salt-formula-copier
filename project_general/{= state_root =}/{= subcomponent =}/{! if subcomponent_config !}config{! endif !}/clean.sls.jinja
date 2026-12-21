@@ -2,8 +2,7 @@
 
 {#-
     Removes the configuration of the {= abbr_pysafe =} {= subcomponent =} subcomponent{! if service !}
-    and reloads the {= abbr_pysafe =} service by a dependency on
-    `{= state_root =}.service.running`_ {! endif !}.
+    and has a dependency on `{= state_root =}.service.clean`_{! endif !}.
 #}
 
 {%- set tplroot = tpldir.split("/")[0] %}
@@ -20,7 +19,7 @@ include:
 
 {= abbr_pysafe =} {= subcomponent =} config is absent:
   file.absent:
-    - name: {{ {= abbr_pysafe =}.lookup.{= subcomponent =}.config }}
+    - name: {{ {= [abbr_pysafe, "lookup", subcomponent, "config"] | jinja_ref =} }}
 {!- if service !}
     - watch_in:
         - sls: {{ sls_service_clean }}

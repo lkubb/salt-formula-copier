@@ -1,4 +1,5 @@
 import copy
+import re
 import textwrap
 from collections import namedtuple
 from collections.abc import Mapping, Sequence
@@ -85,6 +86,8 @@ class RecursiveData(Extension):
     def __init__(self, environment):
         super().__init__(environment)
         environment.filters["merge"] = merge
+        environment.filters["merge_descriptions"] = merge_descriptions
+        environment.filters["jinja_ref"] = jinja_ref
         environment.filters["remove_paths"] = remove_paths
         environment.filters["traverse"] = traverse
         environment.filters["flatten_dict"] = flatten_dict
@@ -100,6 +103,55 @@ def merge(base, *dicts, merge_lists=False):
     res = copy.deepcopy(base)
     for single in dicts:
         update(res, copy.deepcopy(single), merge_lists=merge_lists)
+    return res
+
+
+def merge_descriptions(base, overrides):
+    """
+    Merge flat description mappings like ``merge``, with one exception:
+    an empty ``desc`` in ``overrides`` does not blank a ``desc`` found in ``base``.
+
+    The auto-generated ``*_descriptions`` answer stubs carry ``desc: ''`` for
+    every path in the corresponding settings answer. Without this, overriding
+    the value of a flavor default would silently erase its description.
+    """
+    res = merge(base, overrides)
+    for path, meta in base.items():
+        merged = res.get(path)
+        if (
+            isinstance(meta, Mapping)
+            and meta.get("desc")
+            and isinstance(merged, Mapping)
+            and not merged.get("desc")
+        ):
+            merged["desc"] = copy.deepcopy(meta["desc"])
+    return res
+
+
+_JINJA_NAME = re.compile(r"[A-Za-z_][A-Za-z0-9_]*")
+
+
+def jinja_ref(parts):
+    """
+    Render a Jinja expression that looks up a nested value, given the
+    variable name followed by the keys leading to it.
+
+    Keys that are valid Jinja names use attribute syntax (``a.b.c``).
+    Everything else (hyphenated names, integers, ...) is subscripted
+    (``a["b-c"][0]``), since ``a.b-c`` would be parsed as a subtraction.
+    """
+    head, *rest = parts
+    res = str(head)
+    for part in rest:
+        if isinstance(part, str):
+            if _JINJA_NAME.fullmatch(part):
+                res += f".{part}"
+            else:
+                escaped = part.replace("\\", "\\\\").replace('"', '\\"')
+                res += f'["{escaped}"]'
+        else:
+            # bool/None/numbers: Jinja accepts the lowercased Python repr
+            res += f"[{str(part).lower()}]"
     return res
 
 
@@ -253,6 +305,9 @@ def flatten_dict(
     include_intermediates
         Include intermediate paths (which are mappings themselves) in the return dict keys (the values are None).
         Defaults to false.
+
+    Non-string keys are stringified in the flattened paths, consistent with
+    how descriptions address them (see ``DescriptionScope.child``).
     """
     res = {}
     prefix = prefix or []
@@ -271,11 +326,11 @@ def flatten_dict(
             and not (stop_at_parent and any(child in stop_at_keys for child in val))
         ):
             if include_intermediates:
-                res[delimiter.join(prefix + [key])] = None
+                res[delimiter.join([*prefix, str(key)])] = None
             res.update(
                 flatten_dict(
                     val,
-                    prefix=[*prefix, key],
+                    prefix=[*prefix, str(key)],
                     delimiter=delimiter,
                     ignore_keys=ignore_keys,
                     stop_at_keys=stop_at_keys,
@@ -289,7 +344,8 @@ def flatten_dict(
             val = copy.deepcopy(val)
         res[
             delimiter.join(
-                prefix + ([key] if include_stop_key or key not in stop_at_keys else [])
+                prefix
+                + ([str(key)] if include_stop_key or key not in stop_at_keys else [])
             )
         ] = val
     return res

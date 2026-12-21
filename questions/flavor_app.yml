@@ -181,8 +181,7 @@ user_settings_descriptions:
   default: |
     {!- if user_settings !}
     {!-   for flattened in user_settings | flatten_dict(include_intermediates=True) !}
-    {= abbr_pysafe =}:{= flattened =}:
-      desc: ''
+    {= {abbr_pysafe ~ ":" ~ flattened: {"desc": ""}} | yaml =}
     {!-   endfor !}
     {!- else !}
     {}

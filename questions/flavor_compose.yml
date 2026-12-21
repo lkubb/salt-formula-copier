@@ -16,5 +16,13 @@ containers:
   validator: >-
     {!- if not containers !}
     Containers cannot be empty.
+    {!- else !}
+    {!-   for cnt in containers.split(",") !}
+    {!-     if not (cnt | regex_search("^[A-Za-z0-9][A-Za-z0-9_.-]*$")) !}
+    Invalid container name '{= cnt =}'. Separate names with commas only (no whitespace);
+    a name starts with a letter or digit, followed by letters, digits, `_`, `.` or `-`.
+    {!-       break !}
+    {!-     endif !}
+    {!-   endfor !}
     {!- endif !}
   when: '{= flavor == "compose" =}'

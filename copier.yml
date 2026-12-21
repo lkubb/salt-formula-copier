@@ -170,8 +170,7 @@ settings_descriptions:
   default: |
     {!- if settings !}
     {!- for flattened in settings | flatten_dict(include_intermediates=True) !}
-    {= flattened =}:
-      desc: ''
+    {= {flattened: {"desc": ""}} | yaml =}
     {!- endfor !}
     {!- else !}
     {}

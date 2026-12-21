@@ -19,7 +19,7 @@ include:
   file.absent:
     - names:
 {!- for cnt in containers.split(",") !}
-      - {{ {= abbr_pysafe =}.lookup.paths.config_{= cnt =} }}
+      - {{ {= [abbr_pysafe, "lookup", "paths", "config_" ~ cnt] | jinja_ref =} }}
 {!- endfor !}
     - require:
       - sls: {{ sls_service_clean }}

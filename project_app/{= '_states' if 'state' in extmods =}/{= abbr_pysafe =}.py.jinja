@@ -11,7 +11,7 @@ import salt.exceptions
 
 # log = logging.getLogger(__name__)
 
-__virtualname__ = "{= service_abbr =}"
+__virtualname__ = "{= abbr_pysafe =}"
 
 
 def __virtual__():
@@ -33,7 +33,7 @@ def installed(name, user=None):
     ret = {"name": name, "result": True, "comment": "", "changes": {}}
 
     try:
-        if __salt__["{= service_abbr =}.is_installed"](name, user):
+        if __salt__["{= abbr_pysafe =}.is_installed"](name, user):
             ret["comment"] = "Program is already installed with {= service_abbr =}."
         elif __opts__["test"]:
             ret["result"] = None
@@ -43,7 +43,7 @@ def installed(name, user=None):
                 )
             )
             ret["changes"] = {"installed": name}
-        elif __salt__["{= service_abbr =}.install"](name, user):
+        elif __salt__["{= abbr_pysafe =}.install"](name, user):
             ret["comment"] = "Program '{}' was installed for user '{}'.".format(
                 name, user
             )
@@ -73,7 +73,7 @@ def latest(name, user=None):
     ret = {"name": name, "result": True, "comment": "", "changes": {}}
 
     try:
-        if __salt__["{= service_abbr =}.is_installed"](name, user):
+        if __salt__["{= abbr_pysafe =}.is_installed"](name, user):
             if __opts__["test"]:
                 ret["result"] = None
                 ret["comment"] = (
@@ -82,7 +82,7 @@ def latest(name, user=None):
                     )
                 )
                 ret["changes"] = {"installed": name}
-            elif __salt__["{= service_abbr =}.upgrade"](name, user):
+            elif __salt__["{= abbr_pysafe =}.upgrade"](name, user):
                 ret["comment"] = "Program '{}' was upgraded for user '{}'.".format(
                     name, user
                 )
@@ -98,7 +98,7 @@ def latest(name, user=None):
                 )
             )
             ret["changes"] = {"installed": name}
-        elif __salt__["{= service_abbr =}.install"](name, user):
+        elif __salt__["{= abbr_pysafe =}.install"](name, user):
             ret["comment"] = "Program '{}' was installed for user '{}'.".format(
                 name, user
             )
@@ -130,7 +130,7 @@ def absent(name, user=None):
     ret = {"name": name, "result": True, "comment": "", "changes": {}}
 
     try:
-        if not __salt__["{= service_abbr =}.is_installed"](name, user):
+        if not __salt__["{= abbr_pysafe =}.is_installed"](name, user):
             ret["comment"] = "Program is already absent from {= service_abbr =}."
         elif __opts__["test"]:
             ret["result"] = None
@@ -138,7 +138,7 @@ def absent(name, user=None):
                 f"Program '{name}' would have been removed for user '{user}'."
             )
             ret["changes"] = {"removed": name}
-        elif __salt__["{= service_abbr =}.remove"](name, user):
+        elif __salt__["{= abbr_pysafe =}.remove"](name, user):
             ret["comment"] = "Program '{}' was removed for user '{}'.".format(
                 name, user
             )

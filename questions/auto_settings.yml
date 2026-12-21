@@ -305,7 +305,7 @@ final_user_settings:
 final_user_descriptions:
   type: json
   when: false
-  default: '{= default_user_descriptions | remove_paths(user_settings_defaults_exclude, flat=True) | merge(user_settings_descriptions) | to_json =}'
+  default: '{= default_user_descriptions | remove_paths(user_settings_defaults_exclude, flat=True) | merge_descriptions(user_settings_descriptions) | to_json =}'
 
 final_settings:
   type: json
@@ -320,7 +320,7 @@ final_lookup:
 final_descriptions:
   type: json
   when: false
-  default: '{= default_descriptions | remove_paths(settings_defaults_exclude, flat=True) | merge(settings_descriptions) | to_json =}'
+  default: '{= default_descriptions | remove_paths(settings_defaults_exclude, flat=True) | merge_descriptions(settings_descriptions) | to_json =}'
 
 # Whether `parameters/defaults.yaml` contains (Salt runtime) Jinja and thus
 # needs to be generated as a `defaults.yaml.jinja` template. Jinja-bearing
