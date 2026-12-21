@@ -6,15 +6,14 @@
     Undoes everything performed in the ``{= state_root =}`` meta-state
     in reverse order.
 #}
+{!- set includes = [
+      has_completions and ".completions.clean",
+      has_service and ".service.clean",
+      (has_configsync or has_config_template) and ".config.clean",
+      ".package.clean",
+    ] | select | list !}
 
 include:
-{!- if has_completions !}
-  - .completions.clean
-{!- endif !}
-{!- if has_service !}
-  - .service.clean
-{!- endif !}
-{!- if has_configsync or has_config_template !}
-  - .config.clean
-{!- endif !}
-  - .package.clean
+{!- for sls in includes !}
+  - {= sls =}
+{!- endfor !}

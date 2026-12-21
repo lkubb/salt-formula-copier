@@ -11,11 +11,12 @@
 
     Has a dependency on `{= state_root =}.package`_.
 #}
+{!- set includes = [
+      has_configsync and ".sync",
+      has_config_template and ".file",
+    ] | select | list !}
 
 include:
-{!- if has_configsync !}
-  - .sync
-{!- endif !}
-{!- if has_config_template !}
-  - .file
-{!- endif !}
+{!- for sls in includes !}
+  - {= sls =}
+{!- endfor !}

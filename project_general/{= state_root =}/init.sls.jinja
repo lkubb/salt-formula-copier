@@ -7,15 +7,14 @@
     manages the {= abbr_pysafe =} configuration file{! endif !}
     {! if service !}and then starts the associated {= abbr_pysafe =} service.{! endif !}
 #}
+{!- set includes = [
+      ".package",
+      config and ".config",
+      service and ".service",
+      subcomponent and "." ~ subcomponent,
+    ] | select | list !}
 
 include:
-  - .package
-{!- if config !}
-  - .config
-{!- endif !}
-{!- if service !}
-  - .service
-{!- endif !}
-{!- if subcomponent !}
-  - .{= subcomponent =}
-{!- endif !}
+{!- for sls in includes !}
+  - {= sls =}
+{!- endfor !}

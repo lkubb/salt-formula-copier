@@ -5,18 +5,15 @@
 
     Performs all operations described in this formula according to the specified configuration.
 #}
+{!- set includes = [
+      ".package",
+      needs_xdg_help and ".xdg",
+      (has_configsync or has_config_template) and ".config",
+      has_service and ".service",
+      has_completions and ".completions",
+    ] | select | list !}
 
 include:
-  - .package
-{!- if needs_xdg_help !}
-  - .xdg
-{!- endif !}
-{!- if has_configsync or has_config_template !}
-  - .config
-{!- endif !}
-{!- if has_service !}
-  - .service
-{!- endif !}
-{!- if has_completions !}
-  - .completions
-{!- endif !}
+{!- for sls in includes !}
+  - {= sls =}
+{!- endfor !}

@@ -10,15 +10,14 @@
     {!- endif !}
     uninstalls the package.
 #}
+{!- set includes = [
+      subcomponent and "." ~ subcomponent ~ ".clean",
+      service and ".service.clean",
+      config and ".config.clean",
+      ".package.clean",
+    ] | select | list !}
 
 include:
-{!- if subcomponent !}
-  - .{= subcomponent =}.clean
-{!- endif !}
-{!- if service !}
-  - .service.clean
-{!- endif !}
-{!- if config !}
-  - .config.clean
-{!- endif !}
-  - .package.clean
+{!- for sls in includes !}
+  - {= sls =}
+{!- endfor !}
