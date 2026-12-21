@@ -72,7 +72,7 @@
     - source: {{ files_switch(
                     ["docker-compose.yml", "docker-compose.yml.j2"],
                     config={= abbr_pysafe =},
-                    lookup="{= service_name =} compose file is present",
+                    lookup="{= service_name =} compose file is managed",
                  )
               }}
     - mode: '0644'

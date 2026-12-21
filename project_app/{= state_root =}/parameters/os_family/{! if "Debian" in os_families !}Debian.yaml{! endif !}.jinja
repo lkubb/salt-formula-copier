@@ -16,7 +16,7 @@
         "humanname": service_name ~ " stable",
         "name": "deb http://FIXME stable main",
         "key_url": "http://FIXME",
-        "file": "/etc/apt/sources.list.d/" ~ service_abbr ~ ".conf",
+        "file": "/etc/apt/sources.list.d/" ~ service_abbr ~ ".list",
       }}}) !}
 {!- endif !}
 {!- set os_values = {"values": {"lookup": {"pkg": os_pkg}} | remove_paths(lookup_defaults_exclude, prefix="lookup")} !}

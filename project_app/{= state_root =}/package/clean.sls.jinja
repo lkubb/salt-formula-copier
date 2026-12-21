@@ -1,25 +1,35 @@
+{!- set dep = "config" if has_config_template or has_configsync else ("service" if has_service else "") -!}
+{!- set includes = [
+      dep and "{{ sls_" ~ dep ~ "_clean }}",
+      needs_repo and "{{ slsdotpath }}.repo.clean",
+    ] | select | list -!}
 # vim: ft=sls
 
 {#-
     Removes the {= service_name =} package.
-{!- if has_config_template or has_configsync !}
-    Has a dependency on `{= state_root =}.config.clean`_.
+{!- if dep !}
+    Has a dependency on `{= state_root =}.{= dep =}.clean`_.
 {!- endif !}
 #}
 
 {%- set tplroot = tpldir.split("/")[0] %}
-{%- set sls_config_clean = tplroot ~ ".config.clean" %}
+{!- if dep !}
+{%- set sls_{= dep =}_clean = tplroot ~ ".{= dep =}.clean" %}
+{!- endif !}
 {%- from tplroot ~ "/map.jinja" import mapdata as {= abbr_pysafe =} with context %}
+{!- if includes !}
 
 include:
-  - {{ sls_config_clean }}
-{!- if needs_repo !}
-  - {{ slsdotpath }}.repo.clean
+{!-   for sls in includes !}
+  - {= sls =}
+{!-   endfor !}
 {!- endif !}
 
 
 {= service_name =} is removed:
   pkg.removed:
     - name: {{ {= abbr_pysafe =}.lookup.pkg.name }}
+{!- if dep !}
     - require:
-      - sls: {{ sls_config_clean }}
+      - sls: {{ sls_{= dep =}_clean }}
+{!- endif !}

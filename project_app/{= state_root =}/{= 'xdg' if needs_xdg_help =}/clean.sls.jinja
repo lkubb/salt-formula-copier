@@ -36,8 +36,8 @@
 {= service_name =} is ignorant about XDG location for user '{{ user.name }}':
   file.replace:
     - name: {{ user.home | path_join(user.persistenv) }}
-    - text: ^{{ 'export CONF="${XDG_CONFIG_HOME:-$HOME/.config}/' ~ {= abbr_pysafe =}.lookup.paths.xdg_dirname |
-                path_join({= abbr_pysafe =}.lookup.paths.xdg_conffile) ~ '"' | regex_escape }}$
+    - pattern: ^{{ ('export CONF="${XDG_CONFIG_HOME:-$HOME/.config}/' ~ {= abbr_pysafe =}.lookup.paths.xdg_dirname |
+                path_join({= abbr_pysafe =}.lookup.paths.xdg_conffile) ~ '"') | regex_escape }}$
     - repl: ''
     - ignore_if_missing: true
 {%-   endif %}

@@ -4,17 +4,6 @@
 {%- from tplroot ~ "/map.jinja" import mapdata as {= abbr_pysafe =} with context %}
 
 
-{%- if grains["os"] in ["Debian", "Ubuntu"] %}
-
-Ensure {= service_name =} APT repository can be managed:
-  pkg.installed:
-    - pkgs:
-      - python-apt                    # required by Salt
-{%-   if "Ubuntu" == grains["os"] %}
-      - python-software-properties    # to better support PPA repositories
-{%-   endif %}
-{%- endif %}
-
 {%- for reponame in {= abbr_pysafe =}.lookup.pkg.enablerepo %}
 
 {= service_name =} {{ reponame }} repository is available:
