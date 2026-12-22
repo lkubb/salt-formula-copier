@@ -14,7 +14,9 @@ Full configuration in ``pyproject.toml`` with defaults:
 renderer = "single"
   # Also list states without documentation
 include_empty = false
-  # Path prefixes to ignore, relative to formula root
+  # Paths to ignore, relative to the formula root. An entry matches
+  # a directory (and everything below it) or a state file, never
+  # a part of a name: "config" does not match "configsync".
 ignore = ["_mapdata"]
   # Given a directory with `package.init`, `package.install`
   # and `package.clean`, only dump init and clean.
@@ -782,7 +784,7 @@ class SaltAutodoc:
         4. pass the registry to the renderer
         """
         for file in self.glob(src):
-            if str(file.relative_to(self.base)).startswith(tuple(self.ignore)):
+            if self.is_ignored(file.relative_to(self.base)):
                 continue
             with open(file) as f:
                 text = "".join(f.readlines())
@@ -800,6 +802,20 @@ class SaltAutodoc:
                 self.registry.register(State(path, comment, self.base.name))
 
         self.renderer.render(self.registry)
+
+    def is_ignored(self, path):
+        """
+        Checks whether a path (relative to the formula root) is ignored.
+        Entries are compared by path segments. They match a directory
+        or a state file, the latter with or without its suffix.
+        """
+        for ignored in self.ignore:
+            parts = Path(ignored).parts
+            if not parts:
+                continue
+            if path.parts[: len(parts)] == parts or path.with_suffix("").parts == parts:
+                return True
+        return False
 
     def glob(self, src):
         """

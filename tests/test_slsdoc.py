@@ -251,3 +251,27 @@ def test_state_file_next_to_directory_of_same_name(slsdoc, tmp_path, file_first)
     slsdoc.DepthRenderer(basedir=tmp_path, max_depth=1).render(reg)
     page = (tmp_path / "docs/ref/states/pkg.rst").read_text()
     assert page.startswith("Doc of pkg.sls.\n===============\n")
+
+
+@pytest.mark.parametrize(
+    "ignore,path,expected",
+    (
+        (["config"], "config/file.sls", True),
+        (["config"], "config.sls", True),
+        (["config/"], "config/sub/file.sls", True),
+        (["config"], "configsync/init.sls", False),
+        (["config"], "configsync.sls", False),
+        (["config"], "sub/config/file.sls", False),
+        (["package/repo"], "package/repo/init.sls", True),
+        (["package/repo"], "package/repo.sls", True),
+        (["package/repo"], "package/repository/init.sls", False),
+        (["package/repo.sls"], "package/repo.sls", True),
+        (["package/repo.sls"], "package/repo/init.sls", False),
+        (["_mapdata", "_require"], "_require/x.sls", True),
+        ([""], "config/file.sls", False),
+        ([], "config/file.sls", False),
+    ),
+)
+def test_ignore_matches_path_segments(slsdoc, ignore, path, expected):
+    doc = slsdoc.SaltAutodoc(base=".", ignore=ignore)
+    assert doc.is_ignored(slsdoc.Path(path)) is expected
