@@ -48,7 +48,6 @@ def slsdoc():
     It has no ``.py`` suffix and lives in a directory that is copied into
     projects, so it is executed from source (no bytecode cache is written).
     """
-    pytest.importorskip("toml")
     path = REPO_ROOT / "common" / "bin" / "slsdoc"
     mod = types.ModuleType("slsdoc")
     mod.__file__ = str(path)

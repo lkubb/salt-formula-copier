@@ -28,7 +28,7 @@ classifiers = [
     "{= license_classifier =}",
 {!- endif !}
 ]
-requires-python = ">= 3.9"
+requires-python = ">= {= python_requires[:2] | join(".") =}"
 dynamic = ["version"]
 dependencies = []
 

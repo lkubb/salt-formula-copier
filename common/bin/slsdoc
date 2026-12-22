@@ -106,9 +106,9 @@ trim_trailing_newlines = true
 
 import io
 import re
+import tomllib
 from pathlib import Path
 
-import toml
 from jinja2 import Environment
 from jinja2.exceptions import TemplateSyntaxError
 
@@ -980,7 +980,7 @@ def auto_sort_list(init):
 
 if __name__ == "__main__":
     options = (
-        toml.loads((base_dir / "pyproject.toml").read_text())
+        tomllib.loads((base_dir / "pyproject.toml").read_text())
         .get("tool", {})
         .get("slsdoc", {})
     )
