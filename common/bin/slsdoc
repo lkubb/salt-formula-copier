@@ -40,16 +40,18 @@ include_formula_root = true
 default_header = "Available States"
   # Header, overrides everything
 header = ""
-  # Description, overrides everything
+  # Description, overrides everything (written verbatim)
 description = ""
-  # Default description, when init.sls is empty
-default_description = """
+  # How a description found in init.sls or the default one is rendered.
+  # `{text}` is the description, `{where}` the dotted prefix of the file.
+description_template = """\
+{text}
+
 .. contents::
    :local:
 """
-  # Always append default description, regardless of
-  # presence in init.sls
-always_include_default_description = false
+  # Default description text, when init.sls is missing or undocumented
+default_description = "The following states are found in {where}:"
   # Character to use to underline main headings
 main_heading_char = "="
   # Character to use to underline sub headings
@@ -62,12 +64,17 @@ target = "docs/ref/states.rst"
 [tool.slsdoc.depth_renderer]
   # maxdepth for generated index.rst files (toctree)
 index_maxdepth = 4
+  # How descriptions are rendered in index.rst files, see single_renderer.
+  # They already list their contents in a toctree.
+description_template = "{text}"
   # Directory to write to
 target = "docs/ref/states"
 
+  # Options for the single renderer that writes the other files.
+  # Accepts all single_renderer options, missing ones keep these defaults.
 [tool.slsdoc.depth_renderer.single_opts]
   # Include init.sls files in state list
-init = false
+init = true
   # Include .init suffix in when init is true
 init_suffix = false
   # Include clean.sls files in state list
@@ -339,13 +346,8 @@ class Renderer:
     """
 
     _default_opts = {
-        "default_description": """\
-The following states are found in {where}:
-
-.. contents::
-   :local:
-""",
-        "always_include_default_description": False,
+        "description_template": "{text}\n\n.. contents::\n   :local:\n",
+        "default_description": "The following states are found in {where}:",
         "default_header": "Available States",
         "main_heading_char": "=",
         "sub_heading_char": "-",
@@ -428,26 +430,24 @@ The following states are found in {where}:
         """
         Returns a string to be used as the main description (after the main header).
         Looks up in the following order:
-        1. If there is a documented root init.sls, return everything but its first line.
-           If it was found, unregister it to not render it twice
-           (bad form again, maybe consider was_rendered on State)
-        2. If a description was specified in opts, return that.
-        3. general description
+        1. If a description was specified in opts, return that verbatim.
+        2. If there is a documented init.sls, everything but its first line
+           (which was consumed as the main heading).
+        3. The default description.
+
+        2 and 3 are rendered through the description template, which
+        decides what accompanies the text (e.g. a local table of contents).
         """
-
-        def get_default_desc():
-            return self.opts["default_description"].format(
-                where=".".join(self.prefix) if self.prefix else "this formula"
-            )
-
         if desc := self.opts.get("description"):
             return desc
-        if main := states.lookup(self.prefix + ("init",)):
+        variables = {
+            "where": ".".join(self.prefix) if self.prefix else "this formula",
+        }
+        if (main := states.lookup(self.prefix + ("init",))) and main.comment:
             desc = main.comment
-            if self.opts.get("always_include_default_description"):
-                desc += "\n" + get_default_desc()
-            return desc
-        return get_default_desc()
+        else:
+            desc = self.opts["default_description"].format(**variables)
+        return self.opts["description_template"].format(text=desc, **variables)
 
     def _write_header(self, states):
         """
@@ -577,6 +577,8 @@ class DepthRenderer(Renderer):
     default_opts = {
         # maxdepth for generated index.rst files
         "index_maxdepth": 4,
+        # index.rst files list their contents in a toctree already
+        "description_template": "{text}",
         "single_opts": {
             "init": True,
             "init_suffix": False,
@@ -596,9 +598,12 @@ class DepthRenderer(Renderer):
     ):
         self.max_depth = max_depth
         self.delegate = delegate_cls or SingleRenderer
-        super().__init__(
-            target=target, basedir=basedir, opts=self.default_opts | (kwargs or {})
+        opts = self.default_opts | kwargs
+        # a partial override must not drop the other defaults
+        opts["single_opts"] = self.default_opts["single_opts"] | kwargs.get(
+            "single_opts", {}
         )
+        super().__init__(target=target, basedir=basedir, opts=opts)
 
     def render(self, states):
         found = []
@@ -658,6 +663,8 @@ class DepthRenderer(Renderer):
     def _render_index(self, states, indices, prefix=None):
         prefix = prefix or ()
         target = self._get_target(prefix) / Path("index.rst")
+        # the directory itself might not exist yet
+        self._ensurepath(target)
         with open(target, "w") as f:
             self.f = f
             self.prefix = prefix

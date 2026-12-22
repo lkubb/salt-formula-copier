@@ -1,5 +1,6 @@
 import importlib.util
 import sys
+import types
 from pathlib import Path
 
 import pytest
@@ -37,3 +38,19 @@ def migrate_helper(migrations):
     import task_helpers.migrate
 
     return task_helpers.migrate
+
+
+@pytest.fixture(scope="session")
+def slsdoc():
+    """
+    The state documentation script shipped with generated projects.
+
+    It has no ``.py`` suffix and lives in a directory that is copied into
+    projects, so it is executed from source (no bytecode cache is written).
+    """
+    pytest.importorskip("toml")
+    path = REPO_ROOT / "common" / "bin" / "slsdoc"
+    mod = types.ModuleType("slsdoc")
+    mod.__file__ = str(path)
+    exec(compile(path.read_text(), str(path), "exec"), mod.__dict__)
+    return mod
