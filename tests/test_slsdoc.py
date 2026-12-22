@@ -318,3 +318,87 @@ def test_depth_stale_pages_can_be_kept(slsdoc, tmp_path, render):
     tree = _tree(states)
     assert {"old.rst", "gone/page.rst", "gone/deeper/x.rst", "settings/a"} <= set(tree)
     assert "settings/a.rst" in tree
+
+
+INDEX_FILES = DEPTH_FILES | {
+    "init.sls": "    The formula\n\n    About the formula.",
+    "services.sls": "    Manages services.",
+    "clean.sls": "    Undoes everything.",
+    "settings/timezone.sls": "    Sets the timezone.",
+    "settings/locale.sls": "    Sets the locale.",
+}
+
+
+def test_depth_index_lists_the_states_of_its_directory(slsdoc, tmp_path, render):
+    # they are not part of any leaf page
+    rend = slsdoc.DepthRenderer(basedir=tmp_path, max_depth=1, target="docs/states")
+    out = render(INDEX_FILES, rend) / "states"
+    assert (out / "settings" / "index.rst").read_text() == (
+        "Settings\n========\n\nThe following states are found in settings:\n\n\n"
+        ".. toctree::\n   :maxdepth: 4\n   :caption: Contents:\n\n   a\n   b\n"
+        "\n\n"
+        "locale\n------\nSets the locale.\n\n\n"
+        "timezone\n--------\nSets the timezone.\n"
+    )
+    # init is the heading and description, clean follows single_opts.
+    # Exactly one more state next to init and clean is still listed.
+    assert (out / "index.rst").read_text() == (
+        "The formula\n===========\n\nAbout the formula.\n\n\n"
+        ".. toctree::\n   :maxdepth: 4\n   :caption: Contents:\n\n   settings/index\n"
+        "\n\n"
+        "services\n--------\nManages services.\n"
+    )
+    for page in ("a.rst", "b.rst"):
+        text = (out / "settings" / page).read_text()
+        assert "timezone" not in text and "services" not in text
+
+
+def test_depth_index_states_follow_single_opts(slsdoc, tmp_path, render):
+    rend = slsdoc.DepthRenderer(
+        basedir=tmp_path,
+        max_depth=1,
+        target="docs/states",
+        single_opts={
+            "clean": True,
+            "cut_prefix": False,
+            "trim_trailing_newlines": False,
+        },
+    )
+    out = render(INDEX_FILES, rend) / "states"
+    root = (out / "index.rst").read_text()
+    assert root.endswith(
+        "   settings/index\n\n\n"
+        "services\n--------\nManages services.\n\n\n"
+        "clean\n-----\nUndoes everything.\n\n\n"
+    )
+    settings = (out / "settings" / "index.rst").read_text()
+    assert "\nsettings.timezone\n-----------------\n" in settings
+
+
+def test_depth_index_without_own_states_ends_with_toctree(slsdoc, tmp_path, render):
+    rend = slsdoc.DepthRenderer(basedir=tmp_path, max_depth=1, target="docs/states")
+    out = render(DEPTH_FILES, rend) / "states"
+    root = (out / "index.rst").read_text()
+    assert root.endswith("   :caption: Contents:\n\n   settings/index\n")
+    assert (out / "settings" / "index.rst").read_text().endswith("\n   a\n   b\n")
+
+
+def test_depth_index_with_filtered_states_ends_with_toctree(slsdoc, tmp_path, render):
+    # clean states are not listed by default
+    files = DEPTH_FILES | {"settings/clean.sls": "    Resets all settings."}
+    rend = slsdoc.DepthRenderer(basedir=tmp_path, max_depth=1, target="docs/states")
+    out = render(files, rend) / "states"
+    assert (out / "settings" / "index.rst").read_text().endswith("\n   a\n   b\n")
+
+
+def test_depth_index_does_not_list_a_file_named_like_a_directory(
+    slsdoc, tmp_path, render
+):
+    # settings/a.sls is what the page of settings/a/ is about
+    files = INDEX_FILES | {"settings/a.sls": "    A as a file\n\n    Shadows init."}
+    rend = slsdoc.DepthRenderer(basedir=tmp_path, max_depth=1, target="docs/states")
+    out = render(files, rend) / "states" / "settings"
+    index = (out / "index.rst").read_text()
+    assert "A as a file" not in index and "Shadows init." not in index
+    assert index.endswith("timezone\n--------\nSets the timezone.\n")
+    assert (out / "a.rst").read_text().startswith("A as a file\n===========\n")

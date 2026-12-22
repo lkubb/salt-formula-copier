@@ -57,7 +57,7 @@ default_description = "The following states are found in {where}:"
   # Character to use to underline main headings
 main_heading_char = "="
   # Character to use to underline sub headings
-sub_heading_char = "^"
+sub_heading_char = "-"
   # Make state IDs literal – ``state.id`` instead of state.id
 literal_sub_heading = false
   # End the file with a single newline instead of the empty lines
@@ -80,7 +80,9 @@ remove_stale = true
   # Directory to write to
 target = "docs/ref/states"
 
-  # Options for the single renderer that writes the other files.
+  # Options for the single renderer that writes the other files and
+  # the states listed in index.rst files (those found directly inside
+  # a directory that has its states spread over several pages).
   # Accepts all single_renderer options, missing ones keep these defaults.
 [tool.slsdoc.depth_renderer.single_opts]
   # Include init.sls files in state list
@@ -553,12 +555,32 @@ class SingleRenderer(Renderer):
         )
 
     def render(self, states):
-        relative_to = "/".join(self.prefix) if self.opts["cut_prefix"] else ""
-
         self.f = io.StringIO()
         self._write_header(states)
+        self._write_states(states.dump(self.prefix))
+        with open(self.target, "w") as f:
+            f.write(self._finalize(self.f.getvalue()))
 
-        for state in states.dump(self.prefix):
+    def render_states(self, states):
+        """
+        Returns the passed State objects rendered the same way as
+        in the file, but without anything around them.
+        """
+        self.f = io.StringIO()
+        self._write_states(states)
+        text = self.f.getvalue()
+        # all of them might have been filtered
+        return self._finalize(text) if text else ""
+
+    def _finalize(self, text):
+        if self.opts["trim_trailing_newlines"]:
+            text = text.rstrip("\n") + "\n"
+        return text
+
+    def _write_states(self, states):
+        relative_to = "/".join(self.prefix) if self.opts["cut_prefix"] else ""
+
+        for state in states:
             if not self.opts["init"] and state.is_init():
                 continue
             if not self.opts["clean"] and state.is_clean():
@@ -571,12 +593,6 @@ class SingleRenderer(Renderer):
             if state_id == ".":
                 continue
             self._write_state(state, relative_to)
-
-        text = self.f.getvalue()
-        if self.opts["trim_trailing_newlines"]:
-            text = text.rstrip("\n") + "\n"
-        with open(self.target, "w") as f:
-            f.write(text)
 
     def _write_state(self, state, relative_to):
         if self.opts["state_rst_directive"]:
@@ -624,6 +640,11 @@ class DepthRenderer(Renderer):
             - messages
         * docs/ref/settings/apps/messages.rst
             - read_receipts doc
+
+    States found directly inside a directory that is rendered as an
+    index (``settings/something.sls`` above) are listed in that index,
+    below the table of contents. Its init.sls provides the heading
+    and description only.
     """
 
     default_opts = {
@@ -741,6 +762,7 @@ class DepthRenderer(Renderer):
         # the directory itself might not exist yet
         self._ensurepath(target)
         self._written.add(target)
+        own = self._render_own_states(states, prefix, target)
         with open(target, "w") as f:
             self.f = f
             self.prefix = prefix
@@ -756,12 +778,37 @@ class DepthRenderer(Renderer):
             )
             for s in sorted(indices["_index"]):
                 f.write("   " + s + "\n")
+            if own:
+                # A toctree belongs to the section it is found in, so the
+                # states have to follow it. Otherwise, all other pages
+                # would be nested below the last state.
+                f.write("\n\n" + own)
         for sub in sorted(indices):
             if sub == "_index":
                 continue
             if "_index" in indices[sub]:
                 new_prefix = prefix + (sub,)
                 self._render_index(states, indices[sub], new_prefix)
+
+    def _render_own_states(self, states, prefix, target):
+        """
+        Returns the rendered states found directly inside the directory
+        an index is written for. They are not part of any other page.
+
+        The init state is left out, it is represented by the heading and
+        description of the index. ``avoid_init_dup`` does not apply: next
+        to subdirectories, init cannot be a mere wrapper for a single state.
+        """
+        own = [
+            state
+            for name, state in states.lookup(prefix, tree=True).items()
+            if isinstance(state, State) and name != "init"
+        ]
+        if not own:
+            return ""
+        own.sort(key=lambda x: states.default_sort_fn(x.to_state_id(split=True)))
+        rendr = self.delegate(target=target, prefix=prefix, **self.opts["single_opts"])
+        return rendr.render_states(own)
 
     def _get_target(self, prefix):
         target_prefix = Path("/".join(prefix))
