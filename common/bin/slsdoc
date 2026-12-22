@@ -386,6 +386,17 @@ class Renderer:
             )
         self.f.write(text + "\n" * ncount)
 
+    def _underline(self, char, text):
+        """
+        Returns the underline for a heading. A line of exactly seven ``=``
+        is indistinguishable from a merge conflict marker, so it gets
+        an eighth one (underlines may be longer than their heading).
+        """
+        line = char * len(text)
+        if line == "=" * 7:
+            line += char
+        return line
+
     def _write_heading(self, text, uline=None):
         """
         Convenience method to write a subheading
@@ -393,14 +404,16 @@ class Renderer:
         if self.opts["literal_sub_heading"]:
             text = f"``{text}``"
         self._write(text)
-        self._write((uline or self.opts["sub_heading_char"]) * len(text))
+        self._write(self._underline(uline or self.opts["sub_heading_char"], text))
 
     def _write_main_heading(self, text, uline=None):
         """
         Convenience method to write the main heading
         """
         self.f.write(text + "\n")
-        self.f.write((uline or self.opts["main_heading_char"]) * len(text) + "\n\n")
+        self.f.write(
+            self._underline(uline or self.opts["main_heading_char"], text) + "\n\n"
+        )
 
     def _write_main_description(self, text):
         """

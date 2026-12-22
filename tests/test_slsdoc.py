@@ -159,3 +159,34 @@ def test_single_trailing_newlines_can_be_trimmed(slsdoc, tmp_path, render):
     )
     out = (render(files, rend) / "ref" / "states.rst").read_text()
     assert out.endswith("\nPkg.\n") and not out.endswith("\n\n")
+
+
+def test_seven_char_headings_do_not_look_like_conflict_markers(
+    slsdoc, tmp_path, render
+):
+    # `=======` on its own line is what merge conflict checks look for
+    files = {
+        "rosetta/install.sls": "    Installs it.",
+        "rosetta/another.sls": "    Does more.",
+        "display/a.sls": "    Seven characters with the filename suffix.",
+        "display/b.sls": "    Second one.",
+    }
+    rend = slsdoc.DepthRenderer(
+        basedir=tmp_path, max_depth=1, single_opts={"sub_heading_char": "="}
+    )
+    out = render(files, rend) / "ref" / "states"
+    page = (out / "rosetta.rst").read_text()
+    assert page.startswith("Rosetta\n========\n\n")
+    assert "\ninstall\n========\n" in page
+    assert "\nanother\n========\n" in page
+    for path in out.rglob("*.rst"):
+        assert "=======" not in path.read_text().splitlines(), path
+    # other lengths and characters are left alone
+    assert "\na\n=\n" in (out / "display.rst").read_text()
+    index = slsdoc.SingleRenderer(
+        basedir=tmp_path, header="Seven77", main_heading_char="-"
+    )
+    render(files, index)
+    assert (
+        (tmp_path / "docs/ref/states.rst").read_text().startswith("Seven77\n-------\n")
+    )

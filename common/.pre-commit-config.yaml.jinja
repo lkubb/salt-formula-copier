@@ -19,9 +19,6 @@ repos:
           # Catch Copier's inline conflict markers, which are written
           # without git merge state.
           - --assume-in-merge
-        # Hand-written rst docs legitimately contain 7-char `=======`
-        # section underlines, which look like conflict markers.
-        exclude: ^docs/topics/
       - id: check-ast
       - id: check-builtin-literals
       - id: debug-statements
