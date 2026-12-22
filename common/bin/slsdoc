@@ -72,6 +72,11 @@ index_maxdepth = 4
   # How descriptions are rendered in index.rst files, see single_renderer.
   # They already list their contents in a toctree.
 description_template = "{text}"
+  # Remove the pages below the target directory that were not written
+  # in this run (after a state was removed or renamed), along with
+  # directories that end up empty. The target directory is expected
+  # to contain nothing but rendered pages.
+remove_stale = true
   # Directory to write to
 target = "docs/ref/states"
 
@@ -626,6 +631,8 @@ class DepthRenderer(Renderer):
         "index_maxdepth": 4,
         # index.rst files list their contents in a toctree already
         "description_template": "{text}",
+        # remove pages below the target that were not written in this run
+        "remove_stale": True,
         "single_opts": {
             "init": True,
             "init_suffix": False,
@@ -657,6 +664,7 @@ class DepthRenderer(Renderer):
         found = []
         indices = {}
         cur_top = ()
+        self._written = set()
 
         # Find at which prefix length the maxdepth is fulfilled
         for prefix in sorted(states.prefixes):
@@ -703,16 +711,36 @@ class DepthRenderer(Renderer):
         for prefix in found:
             self._render_single(states, prefix)
 
+        if self.opts["remove_stale"]:
+            self._remove_stale()
+
+    def _remove_stale(self):
+        """
+        Removes pages below the target directory that were not written
+        in this run, then the directories that are (left) empty.
+        """
+        if not self.target.is_dir():
+            return
+        for page in list(self.target.rglob("*.rst")):
+            if page not in self._written:
+                page.unlink()
+        # deepest first
+        for path in sorted(self.target.rglob("*"), reverse=True):
+            if path.is_dir() and not any(path.iterdir()):
+                path.rmdir()
+
     def _render_single(self, states, prefix):
         target = self._get_target(prefix)
         rendr = self.delegate(target=target, prefix=prefix, **self.opts["single_opts"])
         rendr.render(states)
+        self._written.add(rendr.target)
 
     def _render_index(self, states, indices, prefix=None):
         prefix = prefix or ()
         target = self._get_target(prefix) / Path("index.rst")
         # the directory itself might not exist yet
         self._ensurepath(target)
+        self._written.add(target)
         with open(target, "w") as f:
             self.f = f
             self.prefix = prefix

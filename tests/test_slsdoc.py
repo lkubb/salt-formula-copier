@@ -275,3 +275,46 @@ def test_state_file_next_to_directory_of_same_name(slsdoc, tmp_path, file_first)
 def test_ignore_matches_path_segments(slsdoc, ignore, path, expected):
     doc = slsdoc.SaltAutodoc(base=".", ignore=ignore)
     assert doc.is_ignored(slsdoc.Path(path)) is expected
+
+
+def _stale_tree(tmp_path):
+    states = tmp_path / "docs" / "states"
+    for path in ("old.rst", "gone/page.rst", "gone/deeper/x.rst", "notes/keep.txt"):
+        (states / path).parent.mkdir(parents=True, exist_ok=True)
+        (states / path).write_text("stale\n")
+    (states / "settings" / "a").mkdir(parents=True)
+    return states
+
+
+def _tree(root):
+    return sorted(str(p.relative_to(root)) for p in root.rglob("*"))
+
+
+def test_depth_removes_stale_pages(slsdoc, tmp_path, render):
+    states = _stale_tree(tmp_path)
+    rend = slsdoc.DepthRenderer(basedir=tmp_path, max_depth=1, target="docs/states")
+    render(DEPTH_FILES, rend)
+    # pages of states that are gone and empty directories are removed,
+    # everything that is not a page stays
+    assert _tree(states) == [
+        "index.rst",
+        "notes",
+        "notes/keep.txt",
+        "settings",
+        "settings/a.rst",
+        "settings/b.rst",
+        "settings/index.rst",
+    ]
+    # nothing outside of the target directory is touched
+    assert (tmp_path / "frm" / "settings" / "init.sls").exists()
+
+
+def test_depth_stale_pages_can_be_kept(slsdoc, tmp_path, render):
+    states = _stale_tree(tmp_path)
+    rend = slsdoc.DepthRenderer(
+        basedir=tmp_path, max_depth=1, target="docs/states", remove_stale=False
+    )
+    render(DEPTH_FILES, rend)
+    tree = _tree(states)
+    assert {"old.rst", "gone/page.rst", "gone/deeper/x.rst", "settings/a"} <= set(tree)
+    assert "settings/a.rst" in tree
