@@ -9,8 +9,8 @@ def test_flatten_dict_stringifies_keys(formula):
     assert formula.flatten_dict(data, include_intermediates=True) == {
         "ports": None,
         "ports:80": "http",
-        "ports:True": "yes",
-        "ports:None": "null",
+        "ports:true": "yes",
+        "ports:null": "null",
         "a": None,
         "a:b": 1,
     }
@@ -165,3 +165,71 @@ def test_lone_jinja_marker_is_untouched_outside_templates(formula):
     data = {"cmd": "echo ${#arr[@]}"}
     assert formula.has_jinja(data) is False
     assert formula.dump_yaml(data) == "cmd: echo ${#arr[@]}"
+
+
+NON_STRING_KEYS = {
+    "ports": {80: "http", 443: "https", True: "flag", None: "nothing", 1.5: "f"},
+    "text": "multi\nline\n\n",
+    "jinja": "{{ grains.os }} # x",
+    "long": "word " * 60,
+    "quotes": "it's: 'quoted'",
+    "typed": {"num": "80", "bool": "yes", "null": "null", "empty": ""},
+    "nested": [{"a": 1}, [1, 2], {}, []],
+    "none": None,
+}
+
+
+def test_to_flow_yaml_is_lossless(formula):
+    # JSON turned every mapping key into a string
+    out = formula.to_flow_yaml(NON_STRING_KEYS)
+    loaded = yaml.safe_load(out)
+    assert loaded == NON_STRING_KEYS
+    assert list(loaded) == list(NON_STRING_KEYS)
+    assert {type(key) for key in loaded["ports"]} == {int, bool, type(None), float}
+    assert formula.to_flow_yaml({}) == "{}"
+
+
+def test_to_flow_yaml_filter_is_registered(formula):
+    env = jinja2.Environment(extensions=[formula.YamlDumper])
+    out = env.from_string("{{ data | to_flow_yaml }}").render(data={"p": {80: "x"}})
+    assert out == "{p: {80: x}}"
+
+
+def test_remove_paths_addresses_non_string_keys(formula):
+    data = {"ports": {80: "http", "80": "str", True: "flag", None: "x"}, "only": {7: 1}}
+    # an exact (string) match wins over a stringified one
+    assert formula.remove_paths(data, ["ports:80"])["ports"] == {
+        80: "http",
+        True: "flag",
+        None: "x",
+    }
+    del data["ports"]["80"]
+    res = formula.remove_paths(data, ["ports:80", "ports:true", "ports:null", "only:7"])
+    assert res == {}
+    assert formula.remove_paths(data, ["ports:81", "ports:True"]) == data
+
+
+def test_traverse_addresses_non_string_keys(formula):
+    data = {"ports": {80: {"name": "http"}, False: "off"}, "lst": [{"a": 1}]}
+    assert formula.traverse(data, "ports:80:name") == "http"
+    assert formula.traverse(data, "ports:false") == "off"
+    assert formula.traverse(data, "ports:81", "dflt") == "dflt"
+    assert formula.traverse(data, "ports:80:name:deeper", "dflt") == "dflt"
+    assert formula.traverse(data, "lst:0:a") == 1
+
+
+def test_non_string_keys_are_rendered_and_described(formula):
+    settings = {"ports": {80: "http", True: "flag"}}
+    descs = {
+        "ports:80": {"desc": "The plain port."},
+        "ports:true": {"desc": "A flag."},
+    }
+    out = formula.yaml_with_descriptions(settings, descs)
+    assert yaml.safe_load(out) == settings
+    lines = [line.strip() for line in out.splitlines()]
+    assert lines[lines.index("# The plain port.") + 1] == "80: http"
+    assert lines[lines.index("# A flag.") + 1] == "true: flag"
+
+    docs = formula.myst_with_descriptions(settings, descs)
+    assert ":::{conf} ports:80" in docs and "The plain port." in docs
+    assert ":::{conf} ports:true" in docs and "`true`" in docs

@@ -44,6 +44,18 @@ class YamlDumper(Extension):
     def __init__(self, environment):
         super().__init__(environment)
         environment.filters["yaml"] = dump_yaml
+        environment.filters["to_flow_yaml"] = to_flow_yaml
+
+
+def to_flow_yaml(data):
+    """
+    Serialize data as compact flow-style YAML, e.g. to pass it from one
+    (computed) answer to the next. Unlike JSON, this keeps mapping keys
+    that are not strings (``80: http``).
+    """
+    return yaml.safe_dump(
+        data, default_flow_style=True, width=float("inf"), sort_keys=False
+    ).strip()
 
 
 def dump_yaml(data, flow_style=False, indent=0, sort_keys=False, plain_jinja=False):
@@ -293,13 +305,47 @@ def remove_paths(data, paths, *, delimiter=":", flat=False, prefix=None):
     return res
 
 
+_MISSING = object()
+
+
+def _path_part(key):
+    """
+    How a mapping key is spelled inside a delimited path. Keys that are
+    not strings are written like in YAML (``80``, ``true``, ``null``).
+    """
+    if isinstance(key, bool):
+        return "true" if key else "false"
+    if key is None:
+        return "null"
+    return str(key)
+
+
+def _find_key(data, part):
+    """
+    Find the mapping key a path part refers to. Path parts are strings,
+    mapping keys do not need to be (``ports:80`` addresses ``{ports: {80: x}}``).
+    """
+    try:
+        if part in data:
+            return part
+    except TypeError:
+        return _MISSING
+    for key in data:
+        if not isinstance(key, str) and _path_part(key) == part:
+            return key
+    return _MISSING
+
+
 def _remove_path(data, parts):
     """
     Remove a single key path from a nested mapping, pruning emptied parents.
     Returns whether a key was removed.
     """
     key, *rest = parts
-    if not isinstance(data, Mapping) or key not in data:
+    if not isinstance(data, Mapping):
+        return False
+    key = _find_key(data, key)
+    if key is _MISSING:
         return False
     if not rest:
         del data[key]
@@ -330,10 +376,12 @@ def traverse(data, key, default=None, *, delimiter=":"):
             except (IndexError, TypeError, ValueError):
                 return default
         else:
-            try:
-                ptr = ptr[item]
-            except (KeyError, TypeError):
+            if not isinstance(ptr, Mapping):
                 return default
+            found = _find_key(ptr, item)
+            if found is _MISSING:
+                return default
+            ptr = ptr[found]
     return ptr
 
 
@@ -392,11 +440,11 @@ def flatten_dict(
             and not (stop_at_parent and any(child in stop_at_keys for child in val))
         ):
             if include_intermediates:
-                res[delimiter.join([*prefix, str(key)])] = None
+                res[delimiter.join([*prefix, _path_part(key)])] = None
             res.update(
                 flatten_dict(
                     val,
-                    prefix=[*prefix, str(key)],
+                    prefix=[*prefix, _path_part(key)],
                     delimiter=delimiter,
                     ignore_keys=ignore_keys,
                     stop_at_keys=stop_at_keys,
@@ -411,7 +459,11 @@ def flatten_dict(
         res[
             delimiter.join(
                 prefix
-                + ([str(key)] if include_stop_key or key not in stop_at_keys else [])
+                + (
+                    [_path_part(key)]
+                    if include_stop_key or key not in stop_at_keys
+                    else []
+                )
             )
         ] = val
     return res
@@ -485,7 +537,7 @@ class DescriptionScope:
         """
         Descend into a mapping key or list index.
         """
-        key = str(key)
+        key = _path_part(key)
         frames = [
             (prio, seq, mapping, rel + (key,))
             for prio, seq, mapping, rel in self.frames
@@ -1093,9 +1145,9 @@ def _render_myst(
             )
             lines.extend([indent * " " + ":::{cssclass} conf", indent * " " + ":::"])
         if use_heading:
-            lines.append(depth * "#" + f" `{key}`")
+            lines.append(depth * "#" + f" `{_path_part(key)}`")
         elif desc_lines or val or example_blocks:
-            lines.append(indent * " " + f"`{key}`")
+            lines.append(indent * " " + f"`{_path_part(key)}`")
         else:
             lines = []
 

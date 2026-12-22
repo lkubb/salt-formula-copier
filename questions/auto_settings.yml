@@ -291,36 +291,38 @@ user_settings_defaults_exclude:
 # | Final merged values                           |
 # =================================================
 
+# These are serialized as flow-style YAML instead of JSON, which would
+# turn every mapping key into a string (`80: http` -> `'80': http`).
 final_user_settings:
-  type: json
+  type: yaml
   when: false
   default: >-
     {!- set user_defaults = default_user_settings | remove_paths(user_settings_defaults_exclude) !}
     {!- if user_settings !}
-    {= user_defaults | merge({abbr_pysafe: user_settings}) | to_json =}
+    {= user_defaults | merge({abbr_pysafe: user_settings}) | to_flow_yaml =}
     {!- else !}
-    {= user_defaults | to_json =}
+    {= user_defaults | to_flow_yaml =}
     {!- endif !}
 
 final_user_descriptions:
-  type: json
+  type: yaml
   when: false
-  default: '{= default_user_descriptions | remove_paths(user_settings_defaults_exclude, flat=True) | merge_descriptions(user_settings_descriptions) | to_json =}'
+  default: '{= default_user_descriptions | remove_paths(user_settings_defaults_exclude, flat=True) | merge_descriptions(user_settings_descriptions) | to_flow_yaml =}'
 
 final_settings:
-  type: json
+  type: yaml
   when: false
-  default: '{= default_settings | remove_paths(settings_defaults_exclude) | merge(settings) | to_json =}'
+  default: '{= default_settings | remove_paths(settings_defaults_exclude) | merge(settings) | to_flow_yaml =}'
 
 final_lookup:
-  type: json
+  type: yaml
   when: false
-  default: '{= default_lookup | remove_paths(lookup_defaults_exclude) | merge(lookup) | to_json =}'
+  default: '{= default_lookup | remove_paths(lookup_defaults_exclude) | merge(lookup) | to_flow_yaml =}'
 
 final_descriptions:
-  type: json
+  type: yaml
   when: false
-  default: '{= default_descriptions | remove_paths(settings_defaults_exclude, flat=True) | merge_descriptions(settings_descriptions) | to_json =}'
+  default: '{= default_descriptions | remove_paths(settings_defaults_exclude, flat=True) | merge_descriptions(settings_descriptions) | to_flow_yaml =}'
 
 # Whether `parameters/defaults.yaml` contains (Salt runtime) Jinja and thus
 # needs to be generated as a `defaults.yaml.jinja` template. Jinja-bearing
