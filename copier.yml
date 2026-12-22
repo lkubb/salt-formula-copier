@@ -246,6 +246,11 @@ _skip_if_exists:
   # (slsdoc and render_readme).
   - docs/ref/states.rst
   - README.rst
+  # The module and state of the app flavor are a starting point for
+  # development. Later changes to them must not reach (and conflict
+  # with) what a project made of them.
+  - "_modules/{= abbr_pysafe =}.py"
+  - "_states/{= abbr_pysafe =}.py"
 
 _envops:
   block_start_string: '{!'
