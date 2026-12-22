@@ -3,6 +3,7 @@ import re
 import textwrap
 from collections import namedtuple
 from collections.abc import Mapping, Sequence
+from pathlib import Path
 
 import yaml
 from jinja2.ext import Extension
@@ -38,6 +39,40 @@ def represent_literal_str(dumper, data):
 
 OpinionatedYamlDumper.add_representer(str, represent_str)
 OpinionatedYamlDumper.add_representer(_LiteralStr, represent_literal_str)
+
+
+VERSIONS_FILE = Path(__file__).parent.parent / "data" / "versions.yaml"
+
+
+def load_versions(path=VERSIONS_FILE):
+    """
+    Load the centrally managed tool versions.
+
+    Hooks are pinned as ``<commit>  # <version>``, exactly what is
+    rendered into the hook configuration. Use the ``version`` filter
+    to get the plain version of such an entry.
+    """
+    return yaml.safe_load(Path(path).read_text(encoding="utf-8"))
+
+
+def plain_version(pin):
+    """
+    Return the version of a pin, i.e. the comment of ``<commit>  # <version>``
+    without a leading ``v``. A plain version is returned as is.
+    """
+    version = str(pin).rsplit("#", maxsplit=1)[-1].strip()
+    return version[1:] if re.match(r"v\d", version) else version
+
+
+class ToolVersions(Extension):
+    """
+    Provide the contents of data/versions.yaml as ``versions`` in all templates.
+    """
+
+    def __init__(self, environment):
+        super().__init__(environment)
+        environment.globals["versions"] = load_versions()
+        environment.filters["version"] = plain_version
 
 
 class YamlDumper(Extension):

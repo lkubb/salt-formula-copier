@@ -103,9 +103,9 @@ dev_required = [
 # These dependencies are used in automations. It can be helpful
 # to have them installed in the dev venv, e.g. for editor integration.
 dev_extra = [
-    "black==26.12.0",
-    "isort==9.0.2",
-    "coverage==7.18.0",
+    "black=={= versions["black"] | version =}",
+    "isort=={= versions["isort"] | version =}",
+    "coverage=={= versions["coverage"] =}",
 ]
 docs = [
   "sphinx",
@@ -118,7 +118,7 @@ docs = [
 ]
 docsauto = ["sphinx-autobuild", {include-group = "docs"}]
 lint = [
-    "pylint==4.2.1",
+    "pylint=={= versions["pylint"] =}",
 ]
 tests = [
     "pytest>=7.2.0",

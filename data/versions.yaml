@@ -1,0 +1,66 @@
+# Versions of the tools generated projects use, in one place.
+#
+# The templates read them as `versions["<key>"]` (see `ToolVersions` in
+# jinja_extensions/formula.py). Hooks are pinned to the commit of a
+# release, with the version as a trailing comment.
+#
+# The template's own .pre-commit-config.yaml cannot be rendered from this
+# file, tests/test_versions.py checks that the hooks it shares are the same.
+
+###########################################################
+#  pre-commit
+###########################################################
+
+# renovate: datasource=git-tags depName=bandit packageName=https://github.com/PyCQA/bandit depType=hook
+bandit: '92ae8b82fb422a639f0ed8d99e96cea769594e08  # 1.9.4'
+
+# renovate: datasource=git-tags depName=black packageName=https://github.com/psf/black depType=hook
+black: 'd90b523343f036139c25bec90a5f3cc13945b33f  # 26.12.0'
+
+# renovate: datasource=git-tags depName=isort packageName=https://github.com/PyCQA/isort depType=hook
+isort: '9f905615631c545f5aea2516508109350d1d2f7d  # 9.0.2'
+
+# renovate: datasource=git-tags depName=pre-commit-hooks packageName=https://github.com/pre-commit/pre-commit-hooks depType=hook
+pre_commit_hooks: '3e8a8703264a2f4a69428a0aa4dcb512790b2c8c  # v6.0.0'
+
+# renovate: datasource=git-tags depName=pyupgrade packageName=https://github.com/asottile/pyupgrade depType=hook
+pyupgrade: 'f22ea0651f4355c655cc581f67813c991c74a312  # v3.22.0'
+
+# renovate: datasource=git-tags depName=rstcheck packageName=https://github.com/rstcheck/rstcheck depType=hook
+rstcheck: 'ee160e7d8f0f9f25a9b37492312c23757b1ab38a  # v6.3.1'
+
+# renovate: datasource=git-tags depName=salt-lint packageName=https://github.com/warpnet/salt-lint depType=hook
+salt_lint: 'ad1a4df81204321b3067c7587aec6405b690dddd  # v0.9.2'
+
+# renovate: datasource=git-tags depName=shellcheck-py packageName=https://github.com/shellcheck-py/shellcheck-py depType=hook
+shellcheck: '8dc88d495a00d8777322d609d3bbeb32fe16bfda  # v0.12.0.1'
+
+# renovate: datasource=git-tags depName=yamllint packageName=https://github.com/adrienverge/yamllint depType=hook
+yamllint: 'cba56bcde1fdd01c1deb3f945e69764c291a6530  # v1.38.0'
+
+###########################################################
+#  Dependencies of hooks
+###########################################################
+
+# renovate: datasource=pypi depName=jinja2 depType=hook
+jinja2: '3.1.6'
+
+# renovate: datasource=pypi depName=nox depType=dev
+nox: '2026.10.20'
+
+# Capped by the minimum Python version: 9.0.4 is the last release
+# that runs on Python 3.11 (9.1 requires 3.12, 9.2 requires 3.13).
+sphinx: '9.0.4'
+
+# renovate: datasource=pypi depName=uv depType=dev
+uv: '0.14.0'
+
+###########################################################
+#  Misc
+###########################################################
+
+# renovate: datasource=pypi depName=coverage depType=dev
+coverage: '7.18.0'
+
+# renovate: datasource=pypi depName=pylint depType=dev
+pylint: '4.2.1'

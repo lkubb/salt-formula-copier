@@ -265,5 +265,6 @@ _jinja_extensions:
   - copier_templates_extensions.TemplateExtensionLoader
   - jinja_extensions/formula.py:YamlDumper
   - jinja_extensions/formula.py:RecursiveData
+  - jinja_extensions/formula.py:ToolVersions
   - jinja2.ext.do
   - jinja2.ext.loopcontrols
