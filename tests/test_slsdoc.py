@@ -129,3 +129,33 @@ def test_depth_single_opts_are_merged_into_defaults(slsdoc, tmp_path, render):
     assert "\nx\n-\nDoes x.\n" in page
     assert "\nclean\n-----\nUndoes x.\n" in page
     assert "frm." not in page and "settings.a" not in page
+
+
+def test_depth_files_end_with_a_single_newline(slsdoc, tmp_path, render):
+    # the empty lines following each state would trip end-of-file fixers
+    files = DEPTH_FILES | {"settings/c/init.sls": "    C settings"}
+    rend = slsdoc.DepthRenderer(basedir=tmp_path, max_depth=1, target="docs/states")
+    pages = sorted((render(files, rend) / "states").rglob("*.rst"))
+    assert len(pages) == 5
+    for page in pages:
+        text = page.read_text()
+        assert text.endswith("\n") and not text.endswith("\n\n"), page
+    # a page without any listed state ends after its description
+    assert pages[-2].name == "c.rst"
+    assert pages[-2].read_text().endswith(f"settings.c:\n\n{CONTENTS}")
+
+
+def test_single_trailing_newlines_are_kept_by_default(slsdoc, tmp_path, render):
+    # the rendered file is inserted into the readme, keep it stable
+    files = {"init.sls": None, "package/init.sls": "    Pkg."}
+    out = render(files, slsdoc.SingleRenderer(basedir=tmp_path, header="States"))
+    assert (out / "ref" / "states.rst").read_text().endswith("\nPkg.\n\n\n")
+
+
+def test_single_trailing_newlines_can_be_trimmed(slsdoc, tmp_path, render):
+    files = {"init.sls": None, "package/init.sls": "    Pkg."}
+    rend = slsdoc.SingleRenderer(
+        basedir=tmp_path, header="States", trim_trailing_newlines=True
+    )
+    out = (render(files, rend) / "ref" / "states.rst").read_text()
+    assert out.endswith("\nPkg.\n") and not out.endswith("\n\n")

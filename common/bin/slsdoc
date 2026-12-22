@@ -58,6 +58,9 @@ main_heading_char = "="
 sub_heading_char = "^"
   # Make state IDs literal – ``state.id`` instead of state.id
 literal_sub_heading = false
+  # End the file with a single newline instead of the empty lines
+  # that follow each state (which trip end-of-file fixers)
+trim_trailing_newlines = false
   # File to write to
 target = "docs/ref/states.rst"
 
@@ -84,8 +87,11 @@ clean = false
 cut_prefix = true
   # Write `salt.package` instead of `package` when formula root == `salt`
 include_formula_root = false
+  # End each file with a single newline
+trim_trailing_newlines = true
 '''
 
+import io
 import re
 from pathlib import Path
 
@@ -489,6 +495,9 @@ class SingleRenderer(Renderer):
         # write `else` instead of `settings.something.else`
         "cut_prefix": False,
         "include_formula_root": True,
+        # end the file with a single newline instead of the empty
+        # lines that follow each state
+        "trim_trailing_newlines": False,
     }
 
     def __init__(
@@ -507,24 +516,28 @@ class SingleRenderer(Renderer):
     def render(self, states):
         relative_to = "/".join(self.prefix) if self.opts["cut_prefix"] else ""
 
+        self.f = io.StringIO()
+        self._write_header(states)
+
+        for state in states.dump(self.prefix):
+            if not self.opts["init"] and state.is_init():
+                continue
+            if not self.opts["clean"] and state.is_clean():
+                continue
+            state_id = state.to_state_id(
+                self.opts["init_suffix"],
+                relative_to,
+                formula_root=self.opts["include_formula_root"],
+            )
+            if state_id == ".":
+                continue
+            self._write_state(state, relative_to)
+
+        text = self.f.getvalue()
+        if self.opts["trim_trailing_newlines"]:
+            text = text.rstrip("\n") + "\n"
         with open(self.target, "w") as f:
-            self.f = f
-
-            self._write_header(states)
-
-            for state in states.dump(self.prefix):
-                if not self.opts["init"] and state.is_init():
-                    continue
-                if not self.opts["clean"] and state.is_clean():
-                    continue
-                state_id = state.to_state_id(
-                    self.opts["init_suffix"],
-                    relative_to,
-                    formula_root=self.opts["include_formula_root"],
-                )
-                if state_id == ".":
-                    continue
-                self._write_state(state, relative_to)
+            f.write(text)
 
     def _write_state(self, state, relative_to):
         if self.opts["state_rst_directive"]:
@@ -585,6 +598,7 @@ class DepthRenderer(Renderer):
             "clean": False,
             "cut_prefix": True,
             "include_formula_root": False,
+            "trim_trailing_newlines": True,
         },
     }
 
