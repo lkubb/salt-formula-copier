@@ -1,3 +1,6 @@
+import subprocess
+import sys
+
 import pytest
 
 CONTENTS = ".. contents::\n   :local:\n"
@@ -402,3 +405,62 @@ def test_depth_index_does_not_list_a_file_named_like_a_directory(
     assert "A as a file" not in index and "Shadows init." not in index
     assert index.endswith("timezone\n--------\nSets the timezone.\n")
     assert (out / "a.rst").read_text().startswith("A as a file\n===========\n")
+
+
+def _roots(tmp_path, *names):
+    for name in names:
+        (tmp_path / name).mkdir()
+        (tmp_path / name / "init.sls").write_text("test: test.nop\n")
+    (tmp_path / "docs").mkdir()
+    (tmp_path / "_states").mkdir()
+
+
+def test_state_root_is_the_only_directory_with_init(slsdoc, tmp_path):
+    _roots(tmp_path, "frm")
+    assert slsdoc.find_state_root(basedir=tmp_path) == tmp_path / "frm"
+
+
+def test_state_root_is_never_guessed(slsdoc, tmp_path):
+    _roots(tmp_path)
+    with pytest.raises(ValueError, match=r"no directory .* contains an init\.sls"):
+        slsdoc.find_state_root(basedir=tmp_path)
+    _roots(tmp_path / "docs", "zzz", "aaa")
+    with pytest.raises(ValueError, match=r"several directories .*: aaa, zzz\. Set"):
+        slsdoc.find_state_root(basedir=tmp_path / "docs")
+
+
+def test_state_root_can_be_configured(slsdoc, tmp_path):
+    _roots(tmp_path, "frm", "other")
+    assert slsdoc.find_state_root("other", basedir=tmp_path) == tmp_path / "other"
+    # it does not need an init.sls
+    assert slsdoc.find_state_root("docs", basedir=tmp_path) == tmp_path / "docs"
+    with pytest.raises(ValueError, match="'missing' is not a directory"):
+        slsdoc.find_state_root("missing", basedir=tmp_path)
+
+
+def _run_script(slsdoc, tmp_path, config=""):
+    (tmp_path / "bin").mkdir()
+    script = tmp_path / "bin" / "slsdoc"
+    script.write_text(slsdoc.Path(slsdoc.__file__).read_text())
+    (tmp_path / "pyproject.toml").write_text(config)
+    return subprocess.run(
+        [sys.executable, str(script)], capture_output=True, text=True, check=False
+    )
+
+
+def test_script_refuses_to_guess_the_state_root(slsdoc, tmp_path):
+    _roots(tmp_path, "frm", "other")
+    res = _run_script(slsdoc, tmp_path)
+    assert res.returncode == 1
+    assert res.stderr.startswith("slsdoc: Could not decide on the state root")
+    assert "frm, other" in res.stderr and "Traceback" not in res.stderr
+    assert not (tmp_path / "docs" / "ref").exists()
+
+
+def test_script_uses_the_configured_state_root(slsdoc, tmp_path):
+    _roots(tmp_path, "frm", "other")
+    (tmp_path / "other" / "x.sls").write_text("{#-\n    Does x.\n#}\ntest: test.nop\n")
+    res = _run_script(slsdoc, tmp_path, '[tool.slsdoc]\nroot = "other"\n')
+    assert res.returncode == 0, res.stderr
+    out = (tmp_path / "docs" / "ref" / "states.rst").read_text()
+    assert "\nother.x\n-------\nDoes x.\n" in out and "frm" not in out

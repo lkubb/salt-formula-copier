@@ -12,6 +12,10 @@ Full configuration in ``pyproject.toml`` with defaults:
 [tool.slsdoc]
   # Choose which renderer to use. `single` or `depth`
 renderer = "single"
+  # Directory containing the states, relative to the project root.
+  # By default, the only directory with an `init.sls` directly inside it.
+  # Needs to be set when there are several of them.
+root = ""
   # Also list states without documentation
 include_empty = false
   # Paths to ignore, relative to the formula root. An entry matches
@@ -843,7 +847,7 @@ class SaltAutodoc:
         renderer: renderer to use for rendering
         """
         if base is None:
-            base = list(base_dir.glob("*/init.sls"))[0].parent
+            base = find_state_root()
         self.base = base
         self.renderer = rendr or SingleRenderer()
         self.env = env or Environment()
@@ -932,6 +936,36 @@ class SaltAutodoc:
         return "\n".join([x[ws:] if x.strip() else "" for x in lines]).strip("\n")
 
 
+def find_state_root(root=None, basedir=base_dir):
+    """
+    Returns the directory containing the states of this formula.
+
+    If it was not configured, it is the directory that has an ``init.sls``
+    directly inside it. There has to be exactly one. Picking any of
+    several would document a different formula depending on the order
+    in which the file system lists them.
+    """
+    if root:
+        path = basedir / root
+        if not path.is_dir():
+            raise ValueError(f"The configured state root '{root}' is not a directory")
+        return path
+    found = sorted(x.parent for x in basedir.glob("*/init.sls"))
+    if len(found) == 1:
+        return found[0]
+    hint = "Set `root` in the [tool.slsdoc] section of pyproject.toml."
+    if not found:
+        raise ValueError(
+            f"Could not find the state root: no directory in '{basedir}' "
+            f"contains an init.sls. {hint}"
+        )
+    names = ", ".join(x.name for x in found)
+    raise ValueError(
+        f"Could not decide on the state root, several directories "
+        f"contain an init.sls: {names}. {hint}"
+    )
+
+
 def auto_sort_list(init):
     """
     Derive the order of the top-level states from the relative includes
@@ -952,6 +986,12 @@ if __name__ == "__main__":
     )
     renderer = options.get("renderer", "single")
 
+    # before a renderer creates its target directory
+    try:
+        base = find_state_root(options.get("root"))
+    except ValueError as err:
+        raise SystemExit(f"slsdoc: {err}") from err
+
     if renderer == "single":
         rend = SingleRenderer(**options.get("single_renderer", {}))
     elif renderer == "depth":
@@ -959,16 +999,18 @@ if __name__ == "__main__":
     else:
         raise ValueError(f"Invalid value for renderer: {renderer}")
 
-    base = list(base_dir.glob("*/init.sls"))[0].parent
     sort_list = options.get("sort_list", "auto")
     if sort_list == "auto":
-        sort_list = auto_sort_list((base / "init.sls").read_text())
+        # a configured root is not required to have an init.sls
+        init = base / "init.sls"
+        sort_list = auto_sort_list(init.read_text() if init.is_file() else "")
 
     reg = StateRegistry(
         avoid_init_dup=options.get("avoid_init_dup", True),
         sort_list=sort_list,
     )
     doc = SaltAutodoc(
+        base=base,
         rendr=rend,
         registry=reg,
         include_empty=options.get("include_empty", False),
