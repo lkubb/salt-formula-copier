@@ -3,34 +3,52 @@
 minimum_pre_commit_version: 3.2.0
 default_language_version:
   # Flooring the Python version works for pre-commit on non-Windows machines and prek
-  # everywhere. On Windows, pre-commit embeds the raw interpreter spec in the venv path
-  # and `>` is invalid in Windows paths.
+  # everywhere. Since prek is the default on Windows, ignore the issue pre-commit has
+  # there (it embeds the raw interpreter spec in the venv path and `>` is invalid in
+  # Windows paths).
   python: ">= {= python_requires[:2] | join(".") =}"
 
 repos:
+  # `priority` and `groups` are prek-only extensions, which pre-commit ignores
+  # (it only warns about unexpected keys).
+  # Lower priority values run earlier, hooks sharing one run concurrently.
+  # Hooks may only share a priority value if they cannot modify the same
+  # files. Read-only hooks (the `lint` group) all share the final one.
   - repo: https://github.com/pre-commit/pre-commit-hooks
     rev: {= versions["pre_commit_hooks"] =}
     hooks:
       - id: trailing-whitespace
+        priority: 10
+        groups: [fmt]
         args:
           - --markdown-linebreak-ext=md
       - id: mixed-line-ending
+        priority: 20
+        groups: [fmt]
         args:
           - --fix=lf
         exclude: '.*\.bat$'
       - id: end-of-file-fixer
+        priority: 30
+        groups: [fmt]
         exclude: docs/ref/states\.rst$
       - id: check-merge-conflict
+        priority: 100
+        groups: [lint]
         args:
           # Catch Copier's inline conflict markers, which are written
           # without git merge state.
           - --assume-in-merge
       - id: check-ast
+        priority: 100
+        groups: [lint]
   - repo: https://github.com/shellcheck-py/shellcheck-py
     rev: {= versions["shellcheck"] =}
     hooks:
       - id: shellcheck
         name: Check shell scripts with shellcheck
+        priority: 100
+        groups: [lint]
         files: ^.*\.(sh|bash|ksh)$
         types: []
   - repo: https://github.com/adrienverge/yamllint
@@ -38,6 +56,8 @@ repos:
     hooks:
       - id: yamllint
         name: Check YAML syntax with yamllint
+        priority: 100
+        groups: [lint]
         args: [--strict]
         types: [file]
         # Files to include
@@ -65,6 +85,8 @@ repos:
     hooks:
       - id: salt-lint
         name: Check Salt files using salt-lint
+        priority: 100
+        groups: [lint]
         files: ^.*\.(sls|jinja|j2|tmpl|tst)$
 {!- if extmods !}
   - repo: https://github.com/asottile/pyupgrade
@@ -72,6 +94,8 @@ repos:
     hooks:
       - id: pyupgrade
         name: Rewrite Code to be Py{= python_requires[:2] | join(".") =}+
+        priority: 60
+        groups: [fmt]
         args: [
           --py{= python_requires[:2] | join("") =}-plus,
         ]
@@ -79,6 +103,8 @@ repos:
     rev: {= versions["isort"] =}
     hooks:
       - id: isort
+        priority: 70
+        groups: [fmt]
         args: [
           --py={= python_requires[:2] | join("") =},
         ]
@@ -89,12 +115,16 @@ repos:
     hooks:
       - id: black
         name: blacken Python code
+        priority: 80
+        groups: [fmt]
         files: ^_[a-z_]+/
   - repo: https://github.com/PyCQA/bandit
     rev: {= versions["bandit"] =}
     hooks:
       - id: bandit
         name: Run bandit against extension modules
+        priority: 100
+        groups: [lint]
         args: [--silent, -lll, --skip, B701]
         files: ^_[a-z_]+/
 
@@ -103,14 +133,18 @@ repos:
       - id: nox
         alias: lint-src
         name: Lint Source Code
+        priority: 100
+        groups: [lint]
         language: python
-        entry: nox -e lint-code --
+        entry: nox --error-on-missing-interpreters -e lint-code --
         files: ^(noxfile\.py|_[a-z_]+/.*\.py)$
         require_serial: true
         additional_dependencies:
           - nox=={= versions["nox"] =}
-          # Speeds up this hook significantly. uv only ships wheels for these
-          # platforms; elsewhere, nox falls back to virtualenv and pip.
+          # Speeds up this hook significantly and, since prek-created hook envs
+          # don't include pip, provides the uv install path nox needs there.
+          # uv only ships wheels for these platforms; elsewhere (e.g. FreeBSD),
+          # the hooks run via pre-commit, whose envs include pip.
           - >-
             uv=={= versions["uv"] =} ; sys_platform == 'linux' or sys_platform == 'darwin'
             or sys_platform == 'win32'
@@ -119,6 +153,8 @@ repos:
     hooks:
       - id: check-docs
         name: Check rST doc files exist for extmods
+        priority: 95
+        groups: [fmt]
         entry: python bin/make-autodocs.py
         language: python
         pass_filenames: false
@@ -129,6 +165,8 @@ repos:
     hooks:
       - id: slsdoc
         name: Dump state documentation with slsdoc
+        priority: 96
+        groups: [fmt]
         entry: ./bin/slsdoc
         language: python
         require_serial: true
@@ -140,6 +178,8 @@ repos:
     hooks:
       - id: render_readme
         name: Render available states in README.rst.tpl
+        priority: 97
+        groups: [fmt]
         entry: ./bin/render_readme
         language: system
         require_serial: true
@@ -150,6 +190,8 @@ repos:
     hooks:
       - id: rstcheck
         name: Check reST files using rstcheck
+        priority: 100
+        groups: [lint]
         exclude: 'docs/CHANGELOG.rst'
         additional_dependencies:
           # the last release that supports Python {= python_requires[:2] | join(".") =}

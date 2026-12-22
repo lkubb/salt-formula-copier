@@ -98,7 +98,11 @@ dev_all = [
 ]
 dev_required = [
     "nox[uv]>=2026.07.11",
-    "pre-commit>=3.2.0",
+    # prek is a fast drop-in replacement for pre-commit, but it only ships
+    # prebuilt binaries for common platforms. Elsewhere (e.g. FreeBSD),
+    # pre-commit runs the same configuration.
+    "prek>=0.5.5 ; sys_platform == 'linux' or sys_platform == 'darwin' or sys_platform == 'win32'",
+    "pre-commit>=3.2.0 ; sys_platform != 'linux' and sys_platform != 'darwin' and sys_platform != 'win32'",
 ]
 # These dependencies are used in automations. It can be helpful
 # to have them installed in the dev venv, e.g. for editor integration.

@@ -58,16 +58,17 @@ Commit messages
 
 Please see `How to contribute <https://github.com/saltstack-formulas/.github/blob/master/CONTRIBUTING.rst>`_ for more details.
 
-pre-commit
-^^^^^^^^^^
+Git hooks
+^^^^^^^^^
 
-`pre-commit <https://pre-commit.com/>`_ is configured for this formula, which you may optionally use to ease the steps involved in submitting your changes.
-First install  the ``pre-commit`` package manager using the appropriate `method <https://pre-commit.com/#installation>`_, then run ``bin/install-hooks`` and
-now ``pre-commit`` will run automatically on each ``git commit``. ::
+Git hooks are configured for this formula, which you may optionally use to ease the steps involved in submitting your changes.
+First install `prek <https://prek.j178.dev/>`_, then run ``prek install`` and
+now the hooks will run automatically on each ``git commit``. ::
 
-  $ bin/install-hooks
-  pre-commit installed at .git/hooks/pre-commit
-  pre-commit installed at .git/hooks/commit-msg
+  $ prek install
+  Installed Git hook at `.git/hooks/pre-commit`
+
+`pre-commit <https://pre-commit.com/>`_ runs the same configuration, if you prefer it or prek is not available for your platform.
 
 State documentation
 ~~~~~~~~~~~~~~~~~~~
