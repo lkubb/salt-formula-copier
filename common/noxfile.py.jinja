@@ -43,6 +43,11 @@ nox.options.default_venv_backend = "uv|virtualenv"
 
 # Python versions to test against
 PYTHON_VERSIONS = ("3",)
+# Python version of all other sessions. A plain "3" follows whatever
+# interpreter nox happens to run with (in a Git hook: the newest one the
+# hook runner finds), which makes the results depend on the machine.
+# The minimum supported version is the one the code has to work with.
+VENV_PYVER = "{= python_requires[:2] | join(".") =}"
 # Be verbose when running under a CI context
 CI_RUN = (
     os.environ.get("JENKINS_URL")
@@ -332,7 +337,7 @@ def _lint(session, rcfile, flags, paths):
     session.run(*cmd_args, env=env)
 
 
-@nox.session(python="3")
+@nox.session(python=VENV_PYVER)
 def lint(session):
     """
     Run PyLint against the code and the test suite.
@@ -341,7 +346,7 @@ def lint(session):
     session.notify(f"lint-tests-{session.python}")
 
 
-@nox.session(python="3", name="lint-code")
+@nox.session(python=VENV_PYVER, name="lint-code")
 def lint_code(session):
     """
     Run PyLint against the code.
@@ -359,7 +364,7 @@ def lint_code(session):
     _lint(session, "pyproject.toml", flags, paths)
 
 
-@nox.session(python="3", name="lint-tests")
+@nox.session(python=VENV_PYVER, name="lint-tests")
 def lint_tests(session):
     """
     Run PyLint against the test suite.
@@ -374,7 +379,7 @@ def lint_tests(session):
     _lint(session, "pyproject.toml", flags, paths)
 
 
-@nox.session(python="3")
+@nox.session(python=VENV_PYVER)
 def docs(session):
     """
     Build Docs
@@ -394,7 +399,7 @@ def docs(session):
     os.chdir(str(REPO_ROOT))
 
 
-@nox.session(name="docs-dev", python="3")
+@nox.session(python=VENV_PYVER, name="docs-dev")
 def docs_dev(session):
     """
     Build and serve the Sphinx HTML documentation, with live reloading on file changes, via sphinx-autobuild.
@@ -421,7 +426,7 @@ def docs_dev(session):
     session.run("sphinx-autobuild", *args)
 
 
-@nox.session(name="docs-crosslink-info", python="3")
+@nox.session(python=VENV_PYVER, name="docs-crosslink-info")
 def docs_crosslink_info(session):
     """
     Report intersphinx cross links information
