@@ -38,15 +38,11 @@ def installed(name, user=None):
         elif __opts__["test"]:
             ret["result"] = None
             ret["comment"] = (
-                "Program '{}' would have been installed for user '{}'.".format(
-                    name, user
-                )
+                f"Program '{name}' would have been installed for user '{user}'."
             )
             ret["changes"] = {"installed": name}
         elif __salt__["{= abbr_pysafe =}.install"](name, user):
-            ret["comment"] = "Program '{}' was installed for user '{}'.".format(
-                name, user
-            )
+            ret["comment"] = f"Program '{name}' was installed for user '{user}'."
             ret["changes"] = {"installed": name}
         else:
             ret["result"] = False
@@ -77,15 +73,11 @@ def latest(name, user=None):
             if __opts__["test"]:
                 ret["result"] = None
                 ret["comment"] = (
-                    "Program '{}' would have been upgraded for user '{}'.".format(
-                        name, user
-                    )
+                    f"Program '{name}' would have been upgraded for user '{user}'."
                 )
                 ret["changes"] = {"installed": name}
             elif __salt__["{= abbr_pysafe =}.upgrade"](name, user):
-                ret["comment"] = "Program '{}' was upgraded for user '{}'.".format(
-                    name, user
-                )
+                ret["comment"] = f"Program '{name}' was upgraded for user '{user}'."
                 ret["changes"] = {"upgraded": name}
             else:
                 ret["result"] = False
@@ -93,15 +85,11 @@ def latest(name, user=None):
         elif __opts__["test"]:
             ret["result"] = None
             ret["comment"] = (
-                "Program '{}' would have been installed for user '{}'.".format(
-                    name, user
-                )
+                f"Program '{name}' would have been installed for user '{user}'."
             )
             ret["changes"] = {"installed": name}
         elif __salt__["{= abbr_pysafe =}.install"](name, user):
-            ret["comment"] = "Program '{}' was installed for user '{}'.".format(
-                name, user
-            )
+            ret["comment"] = f"Program '{name}' was installed for user '{user}'."
             ret["changes"] = {"installed": name}
         else:
             ret["result"] = False
@@ -139,9 +127,7 @@ def absent(name, user=None):
             )
             ret["changes"] = {"removed": name}
         elif __salt__["{= abbr_pysafe =}.remove"](name, user):
-            ret["comment"] = "Program '{}' was removed for user '{}'.".format(
-                name, user
-            )
+            ret["comment"] = f"Program '{name}' was removed for user '{user}'."
             ret["changes"] = {"removed": name}
         else:
             ret["result"] = False

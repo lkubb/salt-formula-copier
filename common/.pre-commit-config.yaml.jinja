@@ -1,6 +1,12 @@
 # vim: ft=yaml
 ---
 minimum_pre_commit_version: 3.2.0
+default_language_version:
+  # Flooring the Python version works for pre-commit on non-Windows machines and prek
+  # everywhere. On Windows, pre-commit embeds the raw interpreter spec in the venv path
+  # and `>` is invalid in Windows paths.
+  python: ">= {= python_requires[:2] | join(".") =}"
+
 repos:
   - repo: https://github.com/pre-commit/pre-commit-hooks
     rev: 3e8a8703264a2f4a69428a0aa4dcb512790b2c8c  # v6.0.0
@@ -22,7 +28,6 @@ repos:
       - id: check-ast
       - id: check-builtin-literals
       - id: debug-statements
-        language_version: python3
   - repo: https://github.com/shellcheck-py/shellcheck-py
     rev: 8dc88d495a00d8777322d609d3bbeb32fe16bfda  # v0.12.0.1
     hooks:
@@ -91,6 +96,23 @@ repos:
         name: Run bandit against extension modules
         args: [--silent, -lll]
         files: ^_[a-z_]+/
+
+  - repo: local
+    hooks:
+      - id: nox
+        alias: lint-src
+        name: Lint Source Code
+        language: python
+        entry: nox -e lint-code --
+        files: ^(noxfile\.py|_[a-z_]+/.*\.py)$
+        require_serial: true
+        additional_dependencies:
+          - nox==2026.10.20
+          # Speeds up this hook significantly. uv only ships wheels for these
+          # platforms; elsewhere, nox falls back to virtualenv and pip.
+          - >-
+            uv==0.14.0 ; sys_platform == 'linux' or sys_platform == 'darwin'
+            or sys_platform == 'win32'
 
   - repo: local
     hooks:
