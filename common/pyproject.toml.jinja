@@ -35,9 +35,8 @@
 ] -!}
 [build-system]
 requires = [
-    "wheel",
     "setuptools>=77.0.3",
-    "setuptools_scm[toml]>=3.4",
+    "setuptools_scm>=8",
 ]
 build-backend = "setuptools.build_meta"
 
@@ -82,11 +81,31 @@ Source = "{= source_url =}"
 Tracker = "{= tracker_url =}"
 {!- endif !}
 
+# Salt is not part of the dependency groups: the nox sessions install it
+# separately (`SALT_REQUIREMENT` in noxfile.py), which allows to run them
+# against another Salt version. The extra is for environments set up by hand.
 [project.optional-dependencies]
-dev = [
+salt = [
     "salt>={= salt_version =}",
-    "nox[uv]>=2024.3",
+]
+
+[dependency-groups]
+dev_all = [
+    {include-group = "dev_extra"},
+    {include-group = "dev_required"},
+    {include-group = "docs"},
+    {include-group = "tests"},
+]
+dev_required = [
+    "nox[uv]>=2026.07.11",
     "pre-commit>=3.2.0",
+]
+# These dependencies are used in automations. It can be helpful
+# to have them installed in the dev venv, e.g. for editor integration.
+dev_extra = [
+    "black==26.12.0",
+    "isort==9.0.2",
+    "coverage==7.18.0",
 ]
 docs = [
   "sphinx",
@@ -97,7 +116,7 @@ docs = [
   "furo",
   "sphinx-inline-tabs",
 ]
-docsauto = ["sphinx-autobuild"]
+docsauto = ["sphinx-autobuild", {include-group = "docs"}]
 lint = [
     "pylint==4.2.1",
 ]

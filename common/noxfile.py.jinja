@@ -20,18 +20,16 @@
 {!- endfor -!}
 
 import datetime
+import hashlib
 import json
 import os
 import shutil
 import sys
-import tempfile
-from importlib import metadata
 from pathlib import Path
 
 # pylint: disable=import-error
 import nox
 from nox.command import CommandFailed
-from nox.virtualenv import VirtualEnv
 
 # pylint: enable=import-error
 
@@ -41,8 +39,7 @@ nox.options.reuse_existing_virtualenvs = True
 #  Don't fail on missing interpreters
 nox.options.error_on_missing_interpreters = False
 # Speed up all sessions by using uv if possible
-if tuple(map(int, metadata.version("nox").split("."))) >= (2024, 3):
-    nox.options.default_venv_backend = "uv|virtualenv"
+nox.options.default_venv_backend = "uv|virtualenv"
 
 # Python versions to test against
 PYTHON_VERSIONS = ("3",)
@@ -80,50 +77,67 @@ COVERAGE_REPORT_TESTS = ARTIFACTS_DIR.relative_to(REPO_ROOT) / "coverage-tests.x
 JUNIT_REPORT = ARTIFACTS_DIR.relative_to(REPO_ROOT) / "junit-report.xml"
 
 
-def _get_session_python_version_info(session):
+# Records the state the requirements of a session venv were installed for,
+# which allows to skip redundant reinstalls.
+INSTALL_HASH_FILE = ".install-hash"
+
+
+def _state_hash(*parts):
+    """
+    Hash of pyproject.toml plus arbitrary stringified parts that
+    determine the requirements installed into a session venv.
+    """
     try:
-        version_info = session._runner._real_python_version_info
-    except AttributeError:
-        session_py_version = session.run_always(
-            "python",
-            "-c",
-            'import sys; sys.stdout.write("{}.{}.{}".format(*sys.version_info))',
-            silent=True,
-            log=False,
-        )
-        version_info = tuple(
-            int(part) for part in session_py_version.split(".") if part.isdigit()
-        )
-        session._runner._real_python_version_info = version_info
-    return version_info
+        pyproject = (REPO_ROOT / "pyproject.toml").read_bytes()
+    except OSError:
+        return None
+    digest = hashlib.sha256(pyproject)
+    digest.update(repr(parts).encode())
+    return digest.hexdigest()
 
 
-def _get_pydir(session):
-    version_info = _get_session_python_version_info(session)
-    if version_info < ({= python_requires[:2] | join(", ") =}):
-        session.error("Only Python >= {= python_requires[:2] | join(".") =} is supported")
-    return f"py{version_info[0]}.{version_info[1]}"
-
-
-def _install_requirements(  # pylint: disable=unused-argument
+def _install_requirements(
     session,
-    *passed_requirements,
-    install_coverage_requirements=True,
-    install_test_requirements=True,
-    install_source=False,
+    *groups,
+    install_coverage_requirements=False,
+    install_source="editable",
     install_salt=True,
-    install_extras=None,
 ):
-    install_extras = install_extras or []
-    no_progress = "--progress-bar=off"
-    if (
-        isinstance(session._runner.venv, VirtualEnv)
-        and session._runner.venv.venv_backend == "uv"
-    ):
+    groups = groups or []
+    if session.venv_backend == "uv":
         no_progress = "--no-progress"
+    else:
+        no_progress = "--progress-bar=off"
     if SKIP_REQUIREMENTS_INSTALL is False:
-        # Always have the wheel package installed
-        session.install(no_progress, "wheel", silent=PIP_INSTALL_SILENT)
+        # Skip reinstalls into reused session venvs when the requirement
+        # sources are unchanged since the last install. The project itself
+        # is installed editably, so source changes don't need a refresh.
+        # Remove the session venv (`.nox/`) to force a reinstall.
+        state = _state_hash(
+            tuple(groups),
+            install_coverage_requirements,
+            install_source,
+            install_salt,
+            COVERAGE_REQUIREMENT,
+            SALT_REQUIREMENT,
+            EXTRA_REQUIREMENTS_INSTALL,
+        )
+        marker = Path(session.virtualenv.location) / INSTALL_HASH_FILE
+        try:
+            if state and marker.read_text(encoding="utf-8").strip() == state:
+                session.log(
+                    "Reusing requirements installed into the session venv earlier"
+                )
+                if install_source and install_source != "editable":
+                    # Unlike the requirements, non-editable project installs
+                    # go stale with source changes and need a refresh. Its
+                    # dependencies are unchanged (hashed via pyproject.toml).
+                    session.install(
+                        no_progress, "--no-deps", ".", silent=PIP_INSTALL_SILENT
+                    )
+                return
+        except OSError:
+            pass
         if install_coverage_requirements:
             session.install(
                 no_progress, COVERAGE_REQUIREMENT, silent=PIP_INSTALL_SILENT
@@ -131,9 +145,6 @@ def _install_requirements(  # pylint: disable=unused-argument
 
         if install_salt:
             session.install(no_progress, SALT_REQUIREMENT, silent=PIP_INSTALL_SILENT)
-
-        if install_test_requirements:
-            install_extras.append("tests")
 
         if EXTRA_REQUIREMENTS_INSTALL:
             session.log(
@@ -148,19 +159,34 @@ def _install_requirements(  # pylint: disable=unused-argument
             ]
             session.install(*install_command, silent=PIP_INSTALL_SILENT)
 
+        cmd = [f"--group={group}" for group in groups]
         if install_source:
-            pkg = "."
-            if install_extras:
-                pkg += f"[{','.join(install_extras)}]"
-            session.install("-e", pkg, silent=PIP_INSTALL_SILENT)
-        elif install_extras:
-            pkg = f".[{','.join(install_extras)}]"
-            session.install(pkg, silent=PIP_INSTALL_SILENT)
+            cmd.extend(("-e", ".") if install_source == "editable" else (".",))
+
+        try:
+            session.install(*cmd, silent=PIP_INSTALL_SILENT)
+        except CommandFailed as err:
+            # --group requires pip >= 25.1. Check if that's the cause and upgrade it if so.
+            if err.return_code != 2 or session.venv_backend == "uv":
+                raise
+            pip_version = tuple(
+                int(elem)
+                for elem in session.run("pip", "--version", silent=True, log=False)
+                .removeprefix("pip ")
+                .split(maxsplit=1)[0]
+                .split(".")
+            )
+            if pip_version >= (25, 1):
+                raise
+            session.install("pip>=25.1")
+            session.install(*cmd, silent=PIP_INSTALL_SILENT)
+        if state:
+            marker.write_text(state, encoding="utf-8")
 
 
 @nox.session(python=PYTHON_VERSIONS)
 def tests(session):
-    _install_requirements(session, install_source=True)
+    _install_requirements(session, "tests", install_coverage_requirements=True)
 
     sitecustomize_dir = session.run(
         "salt-factories", "--coverage", silent=True, log=False
@@ -273,38 +299,16 @@ def tests(session):
                 )
 
 
-class Tee:
-    """
-    Python class to mimic linux tee behaviour
-    """
-
-    def __init__(self, first, second):
-        self._first = first
-        self._second = second
-
-    def write(self, buf):
-        wrote = self._first.write(buf)
-        self._first.flush()
-        self._second.write(buf)
-        self._second.flush()
-        return wrote
-
-    def fileno(self):
-        return self._first.fileno()
-
-
-def _lint(session, rcfile, flags, paths, tee_output=True):
+def _lint(session, rcfile, flags, paths):
     _install_requirements(
         session,
-        install_salt=False,
-        install_coverage_requirements=False,
-        install_test_requirements=False,
-        install_extras=["lint", "tests"],
+        "lint",
+        "tests",
+        # Editable keeps pylint's view of the package in sync with the
+        # source without reinstalls (cf. the skip in _install_requirements)
+        install_source="editable",
     )
-
-    if tee_output:
-        session.run("pylint", "--version")
-        pylint_report_path = os.environ.get("PYLINT_REPORT")
+    session.run("pylint", "--version")
 
     cmd_args = ["pylint", f"--rcfile={rcfile}"] + list(flags) + list(paths)
 
@@ -325,69 +329,13 @@ def _lint(session, rcfile, flags, paths, tee_output=True):
         "PYTHONUNBUFFERED": "1",
     }
 
-    cmd_kwargs = {"env": env}
-
-    if tee_output:
-        stdout = tempfile.TemporaryFile(mode="w+b")
-        cmd_kwargs["stdout"] = Tee(stdout, sys.__stdout__)
-
-    try:
-        session.run(*cmd_args, **cmd_kwargs)
-    finally:
-        if tee_output:
-            stdout.seek(0)
-            contents = stdout.read()
-            if contents:
-                contents = contents.decode("utf-8")
-                sys.stdout.write(contents)
-                sys.stdout.flush()
-                if pylint_report_path:
-                    # Write report
-                    with open(pylint_report_path, "w", encoding="utf-8") as wfh:
-                        wfh.write(contents)
-                    session.log("Report file written to %r", pylint_report_path)
-            stdout.close()
-
-
-def _lint_pre_commit(session, rcfile, flags, paths):
-    if "VIRTUAL_ENV" not in os.environ:
-        session.error(
-            "This should be running from within a virtualenv and "
-            "'VIRTUAL_ENV' was not found as an environment variable."
-        )
-    if "pre-commit" not in os.environ["VIRTUAL_ENV"]:
-        session.error(
-            "This should be running from within a pre-commit virtualenv and "
-            f"'VIRTUAL_ENV'({os.environ['VIRTUAL_ENV']}) does not appear to be a pre-commit virtualenv."
-        )
-
-    # Let's patch nox to make it run inside the pre-commit virtualenv
-    try:
-        # nox >= 2024.03.02
-        # pylint: disable=unexpected-keyword-arg
-        venv = VirtualEnv(
-            os.environ["VIRTUAL_ENV"],
-            interpreter=session._runner.func.python,
-            reuse_existing=True,
-            venv_backend="venv",
-        )
-    except TypeError:
-        # nox < 2024.03.02
-        # pylint: disable=unexpected-keyword-arg
-        venv = VirtualEnv(
-            os.environ["VIRTUAL_ENV"],
-            interpreter=session._runner.func.python,
-            reuse_existing=True,
-            venv=True,
-        )
-    session._runner.venv = venv
-    _lint(session, rcfile, flags, paths, tee_output=False)
+    session.run(*cmd_args, env=env)
 
 
 @nox.session(python="3")
 def lint(session):
     """
-    Run PyLint against the code and the test suite. Set PYLINT_REPORT to a path to capture output.
+    Run PyLint against the code and the test suite.
     """
     session.notify(f"lint-code-{session.python}")
     session.notify(f"lint-tests-{session.python}")
@@ -396,7 +344,7 @@ def lint(session):
 @nox.session(python="3", name="lint-code")
 def lint_code(session):
     """
-    Run PyLint against the code. Set PYLINT_REPORT to a path to capture output.
+    Run PyLint against the code.
     """
     flags = ["--disable=I"]
     if session.posargs:
@@ -414,7 +362,7 @@ def lint_code(session):
 @nox.session(python="3", name="lint-tests")
 def lint_tests(session):
     """
-    Run PyLint against the test suite. Set PYLINT_REPORT to a path to capture output.
+    Run PyLint against the test suite.
     """
     flags = [
         "--disable={= pylint_tests_disable | join(",") =}",
@@ -426,51 +374,12 @@ def lint_tests(session):
     _lint(session, "pyproject.toml", flags, paths)
 
 
-@nox.session(python=False, name="lint-code-pre-commit")
-def lint_code_pre_commit(session):
-    """
-    Run PyLint against the code. Set PYLINT_REPORT to a path to capture output.
-    """
-    flags = ["--disable=I"]
-    if session.posargs:
-        paths = session.posargs
-    else:
-        paths = [
-            "noxfile.py",
-{!- for extmod_dir in extmod_dirs !}
-            "{= extmod_dir =}/",
-{!- endfor !}
-        ]
-    _lint_pre_commit(session, "pyproject.toml", flags, paths)
-
-
-@nox.session(python=False, name="lint-tests-pre-commit")
-def lint_tests_pre_commit(session):
-    """
-    Run PyLint against the code and the test suite. Set PYLINT_REPORT to a path to capture output.
-    """
-    flags = [
-        "--disable={= pylint_tests_disable | join(",") =}",
-    ]
-    if session.posargs:
-        paths = session.posargs
-    else:
-        paths = ["tests/"]
-    _lint_pre_commit(session, "pyproject.toml", flags, paths)
-
-
 @nox.session(python="3")
 def docs(session):
     """
     Build Docs
     """
-    _install_requirements(
-        session,
-        install_coverage_requirements=False,
-        install_test_requirements=False,
-        install_source=True,
-        install_extras=["docs"],
-    )
+    _install_requirements(session, "docs")
     os.chdir("docs/")
     session.run("make", "clean", external=True)
     session.run("make", "linkcheck", "SPHINXOPTS=-W", external=True)
@@ -493,13 +402,7 @@ def docs_dev(session):
     Note: Only use this in INTERACTIVE DEVELOPMENT MODE. This SHOULD NOT be called
         in CI/CD pipelines, as it will hang.
     """
-    _install_requirements(
-        session,
-        install_coverage_requirements=False,
-        install_test_requirements=False,
-        install_source=True,
-        install_extras=["docs", "docsauto"],
-    )
+    _install_requirements(session, "docsauto")
 
     build_dir = Path("docs", "_build", "html")
 
@@ -523,13 +426,7 @@ def docs_crosslink_info(session):
     """
     Report intersphinx cross links information
     """
-    _install_requirements(
-        session,
-        install_coverage_requirements=False,
-        install_test_requirements=False,
-        install_source=True,
-        install_extras=["docs"],
-    )
+    _install_requirements(session, "docs")
     os.chdir("docs/")
     intersphinx_mapping = json.loads(
         session.run(
