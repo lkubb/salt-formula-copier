@@ -772,14 +772,12 @@ class DepthRenderer(Renderer):
             self.prefix = prefix
             self._write_header(states)
             self.prefix = ()
-            f.write(
-                f"""
+            f.write(f"""
 .. toctree::
    :maxdepth: {self.opts['index_maxdepth']}
    :caption: Contents:
 
-"""
-            )
+""")
             for s in sorted(indices["_index"]):
                 f.write("   " + s + "\n")
             if own:

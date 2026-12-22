@@ -35,16 +35,14 @@ def test_plain_descriptions_regression(formula):
         "install:pkg": {"desc": "The package."},
     }
     out = formula.yaml_with_descriptions(settings, descs, extra_comment_indent=2)
-    assert out == expect(
-        """
+    assert out == expect("""
           # Installation settings.
         install:
             # The package.
           pkg: name
           flags: []
         empty: {}
-        """
-    )
+        """)
 
 
 def test_single_line_desc_wraps(formula):
@@ -95,16 +93,14 @@ def test_example_under_empty_mapping(formula):
         }
     }
     out = formula.yaml_with_descriptions(settings, descs, extra_comment_indent=2)
-    assert out == expect(
-        """
+    assert out == expect("""
         config:
             # Global variables.
           vars: {}
             # foo: bar
             # baz:
             #   - a
-        """
-    )
+        """)
 
 
 def test_example_under_nonempty_value(formula):
@@ -114,14 +110,12 @@ def test_example_under_nonempty_value(formula):
     settings = {"opts": {"real": True}}
     descs = {"opts": {"examples": [{"desc": "Alternative.", "value": {"other": 1}}]}}
     out = formula.yaml_with_descriptions(settings, descs)
-    assert out == expect(
-        """
+    assert out == expect("""
         opts:
           real: true
           # Alternative.
           # other: 1
-        """
-    )
+        """)
 
 
 def test_example_under_scalar_and_list(formula):
@@ -131,16 +125,14 @@ def test_example_under_scalar_and_list(formula):
         "items": {"examples": [{"value": ["b", "c"]}]},
     }
     out = formula.yaml_with_descriptions(settings, descs)
-    assert out == expect(
-        """
+    assert out == expect("""
         mode: simple
           # advanced
         items:
           - a
           # - b
           # - c
-        """
-    )
+        """)
 
 
 def test_example_header_footer(formula):
@@ -157,14 +149,12 @@ def test_example_header_footer(formula):
         }
     }
     out = formula.yaml_with_descriptions(settings, descs)
-    assert out == expect(
-        """
+    assert out == expect("""
         tables: {}
         ### Possible configuration
           # t: 1
         ###
-        """
-    )
+        """)
 
 
 def test_multiple_examples_with_descs(formula):
@@ -178,15 +168,13 @@ def test_multiple_examples_with_descs(formula):
         }
     }
     out = formula.yaml_with_descriptions(settings, descs)
-    assert out == expect(
-        """
+    assert out == expect("""
         cfg: {}
           # Variant A.
           # mode: simple
           # Variant B.
           # mode: advanced
-        """
-    )
+        """)
 
 
 def test_example_invalid_entries(formula):
@@ -222,8 +210,7 @@ def test_example_global_paths_resolve_inside(formula):
         "tables:my_table:rules:015 state management": {"desc": "Rule group."},
     }
     out = formula.yaml_with_descriptions(settings, descs)
-    assert out == expect(
-        """
+    assert out == expect("""
         tables: {}
           # my_table:
           #   # The family.
@@ -231,8 +218,7 @@ def test_example_global_paths_resolve_inside(formula):
           #   rules:
           #     # Rule group.
           #     015 state management: x
-        """
-    )
+        """)
 
 
 def test_entry_descriptions_beat_type_beat_global(formula):
@@ -266,15 +252,13 @@ def test_type_on_mapping_children(formula):
     descs = {"devices": {"sub": "device"}}
     types = {"device": {"": {"desc": "A device."}, "vol": {"desc": "Volume."}}}
     out = formula.yaml_with_descriptions(settings, descs, types=types)
-    assert out == expect(
-        """
+    assert out == expect("""
         devices:
           # A device.
           weird:key:
             # Volume.
             vol: 1
-        """
-    )
+        """)
 
 
 def test_nested_types(formula):
@@ -285,8 +269,7 @@ def test_nested_types(formula):
         "chain": {"hook": {"desc": "The hook."}},
     }
     out = formula.yaml_with_descriptions(settings, descs, types=types)
-    assert out == expect(
-        """
+    assert out == expect("""
         tables:
           t1:
             # Chains.
@@ -294,8 +277,7 @@ def test_nested_types(formula):
               c1:
                 # The hook.
                 hook: input
-        """
-    )
+        """)
 
 
 def test_type_on_list_items(formula):
@@ -306,16 +288,14 @@ def test_type_on_list_items(formula):
     }
     out = formula.yaml_with_descriptions(settings, descs, types=types)
     # the first key carries the "- " marker, so its desc renders above it
-    assert out == expect(
-        """
+    assert out == expect("""
         # Accounts.
         accounts:
           # An account.
             # Mail address.
           - addr: a@b
             type: imap
-        """
-    )
+        """)
 
 
 def test_type_on_list_items_inner_desc(formula):
@@ -323,14 +303,12 @@ def test_type_on_list_items_inner_desc(formula):
     descs = {"accounts": {"sub": "account"}}
     types = {"account": {"addr": {"desc": "Mail address."}}}
     out = formula.yaml_with_descriptions(settings, descs, types=types)
-    assert out == expect(
-        """
+    assert out == expect("""
         accounts:
           - type: imap
             # Mail address.
             addr: a@b
-        """
-    )
+        """)
 
 
 def test_unknown_type_raises(formula):
@@ -357,8 +335,7 @@ def test_index_paths_itemwise(formula):
         "tiles:apps:2:path": {"desc": "The path."},
     }
     out = formula.yaml_with_descriptions(settings, descs)
-    assert out == expect(
-        """
+    assert out == expect("""
         tiles:
           apps:
             # First.
@@ -367,48 +344,41 @@ def test_index_paths_itemwise(formula):
             - label: FF
               # The path.
               path: /F.app
-        """
-    )
+        """)
 
 
 def test_index_path_out_of_range_ignored(formula):
     settings = {"l": [1, 2]}
     out = formula.yaml_with_descriptions(settings, {"l:5": {"desc": "x"}})
-    assert out == expect(
-        """
+    assert out == expect("""
         l:
           - 1
           - 2
-        """
-    )
+        """)
 
 
 def test_multiline_string_list_item(formula):
     settings = {"l": ["line1\nline2"]}
     descs = {"l:0": {"desc": "Multi."}}
     out = formula.yaml_with_descriptions(settings, descs)
-    assert out == expect(
-        """
+    assert out == expect("""
         l:
           # Multi.
           - |-
             line1
             line2
-        """
-    )
+        """)
 
 
 def test_item_examples(formula):
     settings = {"l": [{"a": 1}]}
     descs = {"l:0": {"examples": [{"value": {"b": 2}}]}}
     out = formula.yaml_with_descriptions(settings, descs)
-    assert out == expect(
-        """
+    assert out == expect("""
         l:
           - a: 1
             # b: 2
-        """
-    )
+        """)
 
 
 def test_example_itemwise_list_value(formula):
@@ -418,14 +388,12 @@ def test_example_itemwise_list_value(formula):
         "cfg:0:x": {"desc": "X."},
     }
     out = formula.yaml_with_descriptions(settings, descs)
-    assert out == expect(
-        """
+    assert out == expect("""
         cfg: {}
           #   # X.
           # - x: 1
           # - scalar
-        """
-    )
+        """)
 
 
 def test_runaway_example_nesting_guard(formula):
