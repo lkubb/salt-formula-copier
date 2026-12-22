@@ -262,15 +262,34 @@ class StateRegistry:
         while len(parts):
             cur = parts.pop(0)
             prefix = prefix + [cur]
+            existing = ptr.get(cur)
             if not parts:
-                ptr[cur] = state
+                if isinstance(existing, dict):
+                    # `x.sls` next to a directory `x`: Salt resolves `x` to
+                    # the file, which takes precedence over `x/init.sls`.
+                    if isinstance(existing.get("init"), State):
+                        self.states.pop(tuple(prefix) + ("init",), None)
+                    existing["init"] = state
+                elif (
+                    cur == "init"
+                    and isinstance(existing, State)
+                    and not existing.is_init()
+                ):
+                    # `x/init.sls`, shadowed by an already registered `x.sls`
+                    return
+                else:
+                    ptr[cur] = state
                 break
-            # make sure subdicts are initialized
-            if cur not in ptr:
+            if isinstance(existing, State):
+                # directory `x` next to an already registered `x.sls`
+                ptr[cur] = {"init": existing}
+                self.prefixes[tuple(prefix)] = ptr[cur]
+            elif cur not in ptr:
+                # make sure subdicts are initialized
                 ptr[cur] = {}
                 self.prefixes[tuple(prefix)] = ptr[cur]
             ptr = ptr[cur]
-        self.states[state_id] = ptr[cur]
+        self.states[state_id] = state
 
     def unregister(self, state):
         """
@@ -813,8 +832,25 @@ class SaltAutodoc:
         docutils.prepare_docstring.
         """
         # return d.prepare_docstring(comment)
-        ws = min(len(x) - len(x.lstrip()) for x in comment.splitlines() if len(x) > 0)
-        return "\n".join([x[ws:] for x in comment.splitlines()]).strip("\n")
+        lines = comment.splitlines()
+        # whitespace-only lines say nothing about the indentation
+        indents = [len(x) - len(x.lstrip()) for x in lines if x.strip()]
+        if not indents:
+            return ""
+        ws = min(indents)
+        return "\n".join([x[ws:] if x.strip() else "" for x in lines]).strip("\n")
+
+
+def auto_sort_list(init):
+    """
+    Derive the order of the top-level states from the relative includes
+    found in the root init.sls (passed as text). Without an include block,
+    only the position of init and clean states is defined.
+    """
+    includes = re.findall(r"include:((?:\n(?:[^\S\n]+|\{\%.*)\S.*)+)", init)
+    if not includes:
+        return ["init", "clean"]
+    return ["init", "clean"] + re.findall(r"\n[^\S\n]+\-\ \.(\S+)", includes[0])
 
 
 if __name__ == "__main__":
@@ -835,11 +871,7 @@ if __name__ == "__main__":
     base = list(base_dir.glob("*/init.sls"))[0].parent
     sort_list = options.get("sort_list", "auto")
     if sort_list == "auto":
-        init = (base / "init.sls").read_text()
-        sort_list = ["init", "clean"] + re.findall(
-            r"\n[^\S\n]+\-\ \.(\S+)",
-            re.findall(r"include:((?:\n(?:[^\S\n]+|\{\%.*)\S.*)+)", init)[0],
-        )
+        sort_list = auto_sort_list((base / "init.sls").read_text())
 
     reg = StateRegistry(
         avoid_init_dup=options.get("avoid_init_dup", True),

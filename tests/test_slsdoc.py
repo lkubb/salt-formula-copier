@@ -190,3 +190,64 @@ def test_seven_char_headings_do_not_look_like_conflict_markers(
     assert (
         (tmp_path / "docs/ref/states.rst").read_text().startswith("Seven77\n-------\n")
     )
+
+
+@pytest.mark.parametrize("comment", ("", "\n", "\n    \n"))
+def test_empty_leading_comment(slsdoc, comment):
+    assert slsdoc.SaltAutodoc(base=".").parse(comment) == ""
+
+
+def test_empty_leading_comment_is_rendered_as_undocumented(slsdoc, tmp_path, render):
+    root = tmp_path / "frm"
+    (root / "package").mkdir(parents=True)
+    (root / "init.sls").write_text("{#-\n#}\n\ninclude:\n  - .package\n")
+    (root / "package" / "init.sls").write_text("{#\n\n#}\ntest: test.nop\n")
+    out = render({}, slsdoc.SingleRenderer(basedir=tmp_path, header="States"))
+    assert "\nfrm.package\n-----------\n\n" in (out / "ref/states.rst").read_text()
+
+
+def test_whitespace_only_lines_do_not_affect_dedent(slsdoc):
+    comment = "\n    First.\n  \n    Second.\n        Nested.\n      \n"
+    parsed = slsdoc.SaltAutodoc(base=".").parse(comment)
+    assert parsed == "First.\n\nSecond.\n    Nested."
+
+
+def test_auto_sort_list(slsdoc):
+    init = "# vim: ft=sls\n\ninclude:\n  - .package\n{%- if x %}\n  - .config\n{%- endif %}\n  - .service\n"
+    assert slsdoc.auto_sort_list(init) == [
+        "init",
+        "clean",
+        "package",
+        "config",
+        "service",
+    ]
+    # a root init.sls is not required to include anything
+    assert slsdoc.auto_sort_list("test: test.nop\n") == ["init", "clean"]
+
+
+@pytest.mark.parametrize("file_first", (True, False))
+def test_state_file_next_to_directory_of_same_name(slsdoc, tmp_path, file_first):
+    # `x.sls` and `x/y.sls` are the states `x` and `x.y`
+    paths = ["pkg.sls", "pkg/init.sls", "pkg/repo.sls", "pkg/key.sls", "other.sls"]
+    if not file_first:
+        paths.reverse()
+    reg = slsdoc.StateRegistry()
+    for path in paths:
+        reg.register(slsdoc.State(path, f"Doc of {path}.", "frm"))
+
+    # the file is what `pkg` refers to, it shadows pkg/init.sls
+    assert reg.lookup("pkg").path.name == "pkg.sls"
+    assert reg.lookup(("pkg", "init")).path.name == "pkg.sls"
+    assert ("pkg", "init") not in reg.states
+    assert [str(x) for x in reg.dump()] == ["other", "pkg", "pkg.key", "pkg.repo"]
+
+    rend = slsdoc.SingleRenderer(basedir=tmp_path, header="States")
+    rend.render(reg)
+    out = (tmp_path / "docs/ref/states.rst").read_text()
+    assert "\nfrm.pkg\n-------\nDoc of pkg.sls.\n" in out
+    assert "\nfrm.pkg.repo\n------------\nDoc of pkg/repo.sls.\n" in out
+    assert "pkg/init.sls" not in out
+
+    slsdoc.DepthRenderer(basedir=tmp_path, max_depth=1).render(reg)
+    page = (tmp_path / "docs/ref/states/pkg.rst").read_text()
+    assert page.startswith("Doc of pkg.sls.\n===============\n")
