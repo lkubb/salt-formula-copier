@@ -3,9 +3,16 @@
 {#-
     *Meta-state*.
 
-    This installs the {= abbr_pysafe =} package{! if config !},
-    manages the {= abbr_pysafe =} configuration file{! endif !}
-    {! if service !}and then starts the associated {= abbr_pysafe =} service.{! endif !}
+    This installs the {= abbr_pysafe =} package
+    {!- if config and service !},
+    manages the {= abbr_pysafe =} configuration file
+    and then starts the associated {= abbr_pysafe =} service.
+    {!- elif config !}
+    and manages the {= abbr_pysafe =} configuration file.
+    {!- elif service !}
+    and then starts the associated {= abbr_pysafe =} service.
+    {!- else !}.
+    {!- endif !}
 #}
 {!- set includes = [
       ".package",
