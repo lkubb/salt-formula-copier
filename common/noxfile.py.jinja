@@ -28,9 +28,12 @@ import tempfile
 from importlib import metadata
 from pathlib import Path
 
+# pylint: disable=import-error
 import nox
 from nox.command import CommandFailed
 from nox.virtualenv import VirtualEnv
+
+# pylint: enable=import-error
 
 # Nox options
 #  Reuse existing virtualenvs
@@ -405,7 +408,7 @@ def lint_code(session):
             "{= extmod_dir =}/",
 {!- endfor !}
         ]
-    _lint(session, ".pylintrc", flags, paths)
+    _lint(session, "pyproject.toml", flags, paths)
 
 
 @nox.session(python="3", name="lint-tests")
@@ -420,7 +423,7 @@ def lint_tests(session):
         paths = session.posargs
     else:
         paths = ["tests/"]
-    _lint(session, ".pylintrc", flags, paths)
+    _lint(session, "pyproject.toml", flags, paths)
 
 
 @nox.session(python=False, name="lint-code-pre-commit")
@@ -438,7 +441,7 @@ def lint_code_pre_commit(session):
             "{= extmod_dir =}/",
 {!- endfor !}
         ]
-    _lint_pre_commit(session, ".pylintrc", flags, paths)
+    _lint_pre_commit(session, "pyproject.toml", flags, paths)
 
 
 @nox.session(python=False, name="lint-tests-pre-commit")
@@ -453,7 +456,7 @@ def lint_tests_pre_commit(session):
         paths = session.posargs
     else:
         paths = ["tests/"]
-    _lint_pre_commit(session, ".pylintrc", flags, paths)
+    _lint_pre_commit(session, "pyproject.toml", flags, paths)
 
 
 @nox.session(python="3")
