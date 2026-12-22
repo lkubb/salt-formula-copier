@@ -13,19 +13,6 @@ license:
     - apache
     - other
 
-license_classifier:
-  type: str
-  help: The classifier for {= license =}. See https://pypi.org/classifiers.
-  when: '{= license != "apache" =}'
-  default: '{!- if license == "apache" !}License :: OSI Approved :: Apache Software License{!- endif !}'
-  placeholder: '{!- if license != "apache" !}License :: OSI Approved :: Apache Software License{!- endif !}'
-  validator: '{!- if " :: " not in license_classifier !}Invalid license classifier{!- endif !}'
-
-license_name:
-  type: str
-  when: false
-  default: '{= license_classifier.split(" :: ") | last =}'
-
 url:
   type: str
   help: The project's homepage (usually the URL of the hosted repo)

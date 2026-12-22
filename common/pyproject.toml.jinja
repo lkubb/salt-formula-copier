@@ -1,7 +1,7 @@
 [build-system]
 requires = [
     "wheel",
-    "setuptools>=50.3.2",
+    "setuptools>=77.0.3",
     "setuptools_scm[toml]>=3.4",
 ]
 build-backend = "setuptools.build_meta"
@@ -16,7 +16,9 @@ keywords = [
     "salt-formula",
     "saltstack-formula",
 ]
-license = {text = "{= license_name =}"}
+{!- if license == "apache" !}
+license = "Apache-2.0"
+{!- endif !}
 classifiers = [
     "Programming Language :: Python",
     "Programming Language :: Cython",
@@ -24,9 +26,6 @@ classifiers = [
     "Programming Language :: Python :: 3 :: Only",
     "Development Status :: 4 - Beta",
     "Intended Audience :: Developers",
-{!- if license_classifier !}
-    "{= license_classifier =}",
-{!- endif !}
 ]
 requires-python = ">= {= python_requires[:2] | join(".") =}"
 dynamic = ["version"]
