@@ -64,6 +64,11 @@ main_heading_char = "="
 sub_heading_char = "-"
   # Make state IDs literal – ``state.id`` instead of state.id
 literal_sub_heading = false
+  # Write a hyperlink target named like the full state ID (including the
+  # formula root: `.. _formula.package.install:`) before the main heading
+  # and before each state. Something to link to when the headings are
+  # not the full IDs.
+label_states = false
   # End the file with a single newline instead of the empty lines
   # that follow each state (which trip end-of-file fixers)
 trim_trailing_newlines = false
@@ -81,6 +86,12 @@ description_template = "{text}"
   # directories that end up empty. The target directory is expected
   # to contain nothing but rendered pages.
 remove_stale = true
+  # Docstrings refer to other states like `formula.package`_, which only
+  # works when that state is found on the same page. This resolves such
+  # references to states on other pages: to their label (see label_states),
+  # or to their page when they are not listed (e.g. clean states by default).
+  # Sphinx only - `:ref:`/`:doc:` are not known to plain docutils.
+link_states = true
   # Directory to write to
 target = "docs/ref/states"
 
@@ -100,11 +111,14 @@ clean = false
 cut_prefix = true
   # Write `salt.package` instead of `package` when formula root == `salt`
 include_formula_root = false
+  # The headings are short IDs, hence label each state with its full one
+label_states = true
   # End each file with a single newline
 trim_trailing_newlines = true
 '''
 
 import io
+import os
 import re
 import tomllib
 from pathlib import Path
@@ -215,6 +229,22 @@ class StateRegistry:
         self.sort_list = tuple(
             sort_list or ("init", "clean", "package", "config", "service")
         )
+
+    @property
+    def formula_root(self):
+        """
+        The name of the formula's root directory (empty without states).
+        """
+        for state in self.states.values():
+            return state.formula_root
+        return ""
+
+    def full_id(self, parts):
+        """
+        Returns the full state ID (including the formula root) of a
+        state or directory, given as a tuple of parts without ``init``.
+        """
+        return ".".join((self.formula_root,) + tuple(parts))
 
     def _default_sort(self, a):
         """
@@ -391,10 +421,13 @@ class Renderer:
         "sub_heading_char": "-",
         "literal_sub_heading": False,
         "state_rst_directive": "",
+        "label_states": False,
     }
 
     def __init__(self, target="docs", prefix=None, basedir=base_dir, opts=None):
         self.opts = self._default_opts | (opts or {})
+        # the labels written to the current page
+        self.labels = []
         self.target = basedir / target
         if isinstance(prefix, str):
             prefix = tuple(prefix.split("."))
@@ -428,6 +461,16 @@ class Renderer:
         if line == "=" * 7:
             line += char
         return line
+
+    def _write_label(self, name):
+        """
+        Writes a hyperlink target for the heading that follows,
+        once per page.
+        """
+        if not self.opts["label_states"] or name in self.labels:
+            return
+        self.labels.append(name)
+        self._write(f".. _{name}:\n")
 
     def _write_heading(self, text, uline=None):
         """
@@ -504,6 +547,7 @@ class Renderer:
         """
         Convenience method to write the main heading and description.
         """
+        self._write_label(states.full_id(self.prefix))
         self._write_main_heading(self._get_main_heading(states))
         self._write_main_description(self._get_main_description(states))
         self.f.write("\n")
@@ -559,11 +603,18 @@ class SingleRenderer(Renderer):
         )
 
     def render(self, states):
+        with open(self.target, "w") as f:
+            f.write(self.render_page(states))
+
+    def render_page(self, states):
+        """
+        Returns the contents of the file.
+        """
         self.f = io.StringIO()
+        self.labels = []
         self._write_header(states)
         self._write_states(states.dump(self.prefix))
-        with open(self.target, "w") as f:
-            f.write(self._finalize(self.f.getvalue()))
+        return self._finalize(self.f.getvalue())
 
     def render_states(self, states):
         """
@@ -571,6 +622,7 @@ class SingleRenderer(Renderer):
         in the file, but without anything around them.
         """
         self.f = io.StringIO()
+        self.labels = []
         self._write_states(states)
         text = self.f.getvalue()
         # all of them might have been filtered
@@ -607,6 +659,7 @@ class SingleRenderer(Renderer):
             )
             self._write(f".. {self.opts['state_rst_directive']}:: {full_id}\n")
 
+        self._write_label(state.to_state_id(False, formula_root=True))
         self._write_heading(
             state.to_state_id(
                 self.opts["init_suffix"],
@@ -649,7 +702,17 @@ class DepthRenderer(Renderer):
     index (``settings/something.sls`` above) are listed in that index,
     below the table of contents. Its init.sls provides the heading
     and description only.
+
+    A reference to another state of the formula (```formula.some.state`_``)
+    only resolves on the page that state is found on. With ``link_states``,
+    such references are rewritten: to the state's label on another page
+    (``:ref:``, see ``label_states``) or, when the state is not listed
+    anywhere (e.g. clean states by default), to the page of its directory
+    (``:doc:``).
     """
+
+    # `some.state`_, but neither ``literal`_ nor :role:`text`_ nor `text`__
+    _reference = re.compile(r"(?<![`:\\\w])`([^`<>\n]+)`_(?![_\w])")
 
     default_opts = {
         # maxdepth for generated index.rst files
@@ -658,12 +721,15 @@ class DepthRenderer(Renderer):
         "description_template": "{text}",
         # remove pages below the target that were not written in this run
         "remove_stale": True,
+        # resolve references to states found on other pages
+        "link_states": True,
         "single_opts": {
             "init": True,
             "init_suffix": False,
             "clean": False,
             "cut_prefix": True,
             "include_formula_root": False,
+            "label_states": True,
             "trim_trailing_newlines": True,
         },
     }
@@ -683,6 +749,8 @@ class DepthRenderer(Renderer):
         opts["single_opts"] = self.default_opts["single_opts"] | kwargs.get(
             "single_opts", {}
         )
+        # index pages are written by this class
+        opts["label_states"] = opts["single_opts"]["label_states"]
         super().__init__(target=target, basedir=basedir, opts=opts)
 
     def render(self, states):
@@ -690,6 +758,12 @@ class DepthRenderer(Renderer):
         indices = {}
         cur_top = ()
         self._written = set()
+        # page -> contents, in the order they are rendered
+        self._pages = {}
+        # prefix -> page that lists the states found below/inside it
+        self._page_of = {}
+        # label -> page
+        self._labeled = {}
 
         # Find at which prefix length the maxdepth is fulfilled
         for prefix in sorted(states.prefixes):
@@ -736,8 +810,51 @@ class DepthRenderer(Renderer):
         for prefix in found:
             self._render_single(states, prefix)
 
+        for page, text in self._pages.items():
+            if self.opts["link_states"]:
+                text = self._link_states(states, page, text)
+            page.write_text(text)
+            self._written.add(page)
+
         if self.opts["remove_stale"]:
             self._remove_stale()
+
+    def _add_page(self, prefix, page, text, labels):
+        self._pages[page] = text
+        self._page_of[tuple(prefix)] = page
+        for label in labels:
+            self._labeled[label] = page
+
+    def _link_states(self, states, page, text):
+        """
+        Rewrites references to states of this formula that are not
+        found on this page.
+        """
+        root = states.formula_root
+
+        def link(match):
+            name = match.group(1)
+            target = self._labeled.get(name)
+            if target == page:
+                # resolves as it is
+                return match.group(0)
+            if target is not None:
+                return f":ref:`{name} <{name}>`"
+            parts = tuple(name.split("."))
+            if parts[0] != root:
+                return match.group(0)
+            parts = parts[1:]
+            if not (parts in states.states or parts + ("init",) in states.states):
+                return match.group(0)
+            # the page of the closest directory that has one
+            while parts not in self._page_of:
+                if not parts:
+                    return match.group(0)
+                parts = parts[:-1]
+            doc = os.path.relpath(self._page_of[parts].with_suffix(""), page.parent)
+            return f":doc:`{name} <{Path(doc).as_posix()}>`"
+
+        return self._reference.sub(link, text)
 
     def _remove_stale(self):
         """
@@ -757,19 +874,18 @@ class DepthRenderer(Renderer):
     def _render_single(self, states, prefix):
         target = self._get_target(prefix)
         rendr = self.delegate(target=target, prefix=prefix, **self.opts["single_opts"])
-        rendr.render(states)
-        self._written.add(rendr.target)
+        self._add_page(prefix, rendr.target, rendr.render_page(states), rendr.labels)
 
     def _render_index(self, states, indices, prefix=None):
         prefix = prefix or ()
         target = self._get_target(prefix) / Path("index.rst")
         # the directory itself might not exist yet
         self._ensurepath(target)
-        self._written.add(target)
-        own = self._render_own_states(states, prefix, target)
-        with open(target, "w") as f:
+        own, labels = self._render_own_states(states, prefix, target)
+        with io.StringIO() as f:
             self.f = f
             self.prefix = prefix
+            self.labels = []
             self._write_header(states)
             self.prefix = ()
             f.write(f"""
@@ -785,6 +901,7 @@ class DepthRenderer(Renderer):
                 # states have to follow it. Otherwise, all other pages
                 # would be nested below the last state.
                 f.write("\n\n" + own)
+            self._add_page(prefix, target, f.getvalue(), self.labels + labels)
         for sub in sorted(indices):
             if sub == "_index":
                 continue
@@ -795,7 +912,8 @@ class DepthRenderer(Renderer):
     def _render_own_states(self, states, prefix, target):
         """
         Returns the rendered states found directly inside the directory
-        an index is written for. They are not part of any other page.
+        an index is written for and their labels. They are not part of
+        any other page.
 
         The init state is left out, it is represented by the heading and
         description of the index. ``avoid_init_dup`` does not apply: next
@@ -807,10 +925,10 @@ class DepthRenderer(Renderer):
             if isinstance(state, State) and name != "init"
         ]
         if not own:
-            return ""
+            return "", []
         own.sort(key=lambda x: states.default_sort_fn(x.to_state_id(split=True)))
         rendr = self.delegate(target=target, prefix=prefix, **self.opts["single_opts"])
-        return rendr.render_states(own)
+        return rendr.render_states(own), rendr.labels
 
     def _get_target(self, prefix):
         target_prefix = Path("/".join(prefix))

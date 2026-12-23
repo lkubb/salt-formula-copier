@@ -99,6 +99,7 @@ def test_depth_index_has_toctree_but_no_local_contents(slsdoc, tmp_path, render)
         render(DEPTH_FILES, rend) / "states" / "settings" / "index.rst"
     ).read_text()
     assert index.startswith(
+        ".. _frm.settings:\n\n"
         "Settings\n========\n\nThe following states are found in settings:\n"
     )
     assert ".. toctree::" in index
@@ -109,9 +110,12 @@ def test_depth_leaf_pages_have_local_contents(slsdoc, tmp_path, render):
     rend = slsdoc.DepthRenderer(basedir=tmp_path, max_depth=1, target="docs/states")
     out = render(DEPTH_FILES, rend) / "states" / "settings"
     documented = (out / "a.rst").read_text()
-    assert documented.startswith(f"A settings\n==========\n\nAbout A.\n\n{CONTENTS}")
+    assert documented.startswith(
+        f".. _frm.settings.a:\n\nA settings\n==========\n\nAbout A.\n\n{CONTENTS}"
+    )
     default = (out / "b.rst").read_text()
     assert default.startswith(
+        ".. _frm.settings.b:\n\n"
         f"B\n=\n\nThe following states are found in settings.b:\n\n{CONTENTS}"
     )
 
@@ -122,9 +126,12 @@ def test_depth_single_opts_are_merged_into_defaults(slsdoc, tmp_path, render):
         basedir=tmp_path,
         max_depth=1,
         target="docs/states",
-        single_opts={"clean": True},
+        single_opts={"clean": True, "label_states": False},
     )
-    assert rend.opts["single_opts"] == defaults | {"clean": True}
+    assert rend.opts["single_opts"] == defaults | {
+        "clean": True,
+        "label_states": False,
+    }
     assert slsdoc.DepthRenderer.default_opts["single_opts"] == defaults
 
     page = (render(DEPTH_FILES, rend) / "states" / "settings" / "a.rst").read_text()
@@ -179,7 +186,7 @@ def test_seven_char_headings_do_not_look_like_conflict_markers(
     )
     out = render(files, rend) / "ref" / "states"
     page = (out / "rosetta.rst").read_text()
-    assert page.startswith("Rosetta\n========\n\n")
+    assert page.startswith(".. _frm.rosetta:\n\nRosetta\n========\n\n")
     assert "\ninstall\n========\n" in page
     assert "\nanother\n========\n" in page
     for path in out.rglob("*.rst"):
@@ -253,7 +260,7 @@ def test_state_file_next_to_directory_of_same_name(slsdoc, tmp_path, file_first)
 
     slsdoc.DepthRenderer(basedir=tmp_path, max_depth=1).render(reg)
     page = (tmp_path / "docs/ref/states/pkg.rst").read_text()
-    assert page.startswith("Doc of pkg.sls.\n===============\n")
+    assert page.startswith(".. _frm.pkg:\n\nDoc of pkg.sls.\n===============\n")
 
 
 @pytest.mark.parametrize(
@@ -337,18 +344,23 @@ def test_depth_index_lists_the_states_of_its_directory(slsdoc, tmp_path, render)
     rend = slsdoc.DepthRenderer(basedir=tmp_path, max_depth=1, target="docs/states")
     out = render(INDEX_FILES, rend) / "states"
     assert (out / "settings" / "index.rst").read_text() == (
+        ".. _frm.settings:\n\n"
         "Settings\n========\n\nThe following states are found in settings:\n\n\n"
         ".. toctree::\n   :maxdepth: 4\n   :caption: Contents:\n\n   a\n   b\n"
         "\n\n"
+        ".. _frm.settings.locale:\n\n"
         "locale\n------\nSets the locale.\n\n\n"
+        ".. _frm.settings.timezone:\n\n"
         "timezone\n--------\nSets the timezone.\n"
     )
     # init is the heading and description, clean follows single_opts.
     # Exactly one more state next to init and clean is still listed.
     assert (out / "index.rst").read_text() == (
+        ".. _frm:\n\n"
         "The formula\n===========\n\nAbout the formula.\n\n\n"
         ".. toctree::\n   :maxdepth: 4\n   :caption: Contents:\n\n   settings/index\n"
         "\n\n"
+        ".. _frm.services:\n\n"
         "services\n--------\nManages services.\n"
     )
     for page in ("a.rst", "b.rst"):
@@ -371,7 +383,9 @@ def test_depth_index_states_follow_single_opts(slsdoc, tmp_path, render):
     root = (out / "index.rst").read_text()
     assert root.endswith(
         "   settings/index\n\n\n"
+        ".. _frm.services:\n\n"
         "services\n--------\nManages services.\n\n\n"
+        ".. _frm.clean:\n\n"
         "clean\n-----\nUndoes everything.\n\n\n"
     )
     settings = (out / "settings" / "index.rst").read_text()
@@ -404,7 +418,119 @@ def test_depth_index_does_not_list_a_file_named_like_a_directory(
     index = (out / "index.rst").read_text()
     assert "A as a file" not in index and "Shadows init." not in index
     assert index.endswith("timezone\n--------\nSets the timezone.\n")
-    assert (out / "a.rst").read_text().startswith("A as a file\n===========\n")
+    assert (
+        (out / "a.rst")
+        .read_text()
+        .startswith(".. _frm.settings.a:\n\nA as a file\n===========\n")
+    )
+
+
+def test_single_labels_are_optional(slsdoc, tmp_path, render):
+    files = {"init.sls": "    Title\n\n    Body.", "package/init.sls": "    Pkg."}
+    out = render(files, slsdoc.SingleRenderer(basedir=tmp_path))
+    assert ".. _" not in (out / "ref" / "states.rst").read_text()
+
+    rend = slsdoc.SingleRenderer(
+        basedir=tmp_path, label_states=True, state_rst_directive="state"
+    )
+    text = (render(files, rend) / "ref" / "states.rst").read_text()
+    assert text.startswith(".. _frm:\n\nTitle\n=====\n")
+    # the root init is both the page and a listed state
+    assert text.count(".. _frm:\n") == 1
+    assert (
+        ".. state:: frm.package\n\n.. _frm.package:\n\nfrm.package\n-----------\n"
+    ) in text
+
+
+LINK_FILES = INDEX_FILES | {
+    "settings/a/x.sls": (
+        "    Does x.\n\n"
+        "    Other page: `frm.settings.b.y`_, in an index: `frm.settings.timezone`_,\n"
+        "    a directory: `frm.settings`_, the root: `frm`_, same page: `frm.settings.a.z`_,\n"
+        "    its own page: `frm.settings.a`_, not listed: `frm.settings.a.clean`_ and\n"
+        "    `frm.clean`_.\n\n"
+        "    Left alone: `frm.nope`_, `other.state`_, `a link <https://example.com>`_,\n"
+        "    ``frm.settings.b.y`_`` and `frm.settings.b.y`__."
+    ),
+    "services.sls": "    Manages services, see `frm.settings.a.x`_ and `frm.pkg.install`_.",
+    # install is not listed (avoid_init_dup)
+    "pkg/init.sls": "    Pkg.",
+    "pkg/install.sls": "    Installs it.",
+    "pkg/clean.sls": "    Removes it after `frm.services`_.",
+}
+
+
+def test_depth_links_states_on_other_pages(slsdoc, tmp_path, render):
+    rend = slsdoc.DepthRenderer(basedir=tmp_path, max_depth=1, target="docs/states")
+    out = render(LINK_FILES, rend) / "states"
+    page = (out / "settings" / "a.rst").read_text()
+    assert (
+        "Other page: :ref:`frm.settings.b.y <frm.settings.b.y>`, in an index: "
+        ":ref:`frm.settings.timezone <frm.settings.timezone>`,\n"
+        "a directory: :ref:`frm.settings <frm.settings>`, the root: :ref:`frm <frm>`, "
+        "same page: `frm.settings.a.z`_,\n"
+        "its own page: `frm.settings.a`_, not listed: "
+        ":doc:`frm.settings.a.clean <a>` and\n"
+        ":doc:`frm.clean <../index>`.\n\n"
+        "Left alone: `frm.nope`_, `other.state`_, `a link <https://example.com>`_,\n"
+        "``frm.settings.b.y`_`` and `frm.settings.b.y`__.\n"
+    ) in page
+    # every target that is kept as it is exists on the page
+    assert ".. _frm.settings.a.z:\n" in page and ".. _frm.settings.a:\n" in page
+
+    index = (out / "index.rst").read_text()
+    assert (
+        "Manages services, see :ref:`frm.settings.a.x <frm.settings.a.x>` and "
+        ":doc:`frm.pkg.install <pkg>`.\n"
+    ) in index
+
+
+def test_depth_links_follow_the_listed_states(slsdoc, tmp_path, render):
+    # with clean states listed, they have a label to link to
+    rend = slsdoc.DepthRenderer(
+        basedir=tmp_path,
+        max_depth=1,
+        target="docs/states",
+        single_opts={"clean": True},
+    )
+    out = render(LINK_FILES, rend) / "states"
+    page = (out / "settings" / "a.rst").read_text()
+    assert (
+        "not listed: `frm.settings.a.clean`_ and\n:ref:`frm.clean <frm.clean>`." in page
+    )
+    assert (
+        "Removes it after :ref:`frm.services <frm.services>`.\n"
+        in (out / "pkg.rst").read_text()
+    )
+
+
+def test_depth_links_without_labels_point_to_pages(slsdoc, tmp_path, render):
+    rend = slsdoc.DepthRenderer(
+        basedir=tmp_path,
+        max_depth=1,
+        target="docs/states",
+        single_opts={"label_states": False},
+    )
+    out = render(LINK_FILES, rend) / "states"
+    page = (out / "settings" / "a.rst").read_text()
+    assert ".. _" not in page
+    assert (
+        "Other page: :doc:`frm.settings.b.y <b>`, in an index: "
+        ":doc:`frm.settings.timezone <index>`,\n"
+        "a directory: :doc:`frm.settings <index>`, the root: :doc:`frm <../index>`, "
+        "same page: :doc:`frm.settings.a.z <a>`,\n"
+    ) in page
+
+
+def test_depth_links_can_be_disabled(slsdoc, tmp_path, render):
+    rend = slsdoc.DepthRenderer(
+        basedir=tmp_path, max_depth=1, target="docs/states", link_states=False
+    )
+    out = render(LINK_FILES, rend) / "states"
+    for page in out.rglob("*.rst"):
+        text = page.read_text()
+        assert ":ref:" not in text and ":doc:" not in text
+    assert "`frm.settings.b.y`_," in (out / "settings" / "a.rst").read_text()
 
 
 def _roots(tmp_path, *names):
