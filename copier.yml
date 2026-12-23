@@ -241,12 +241,14 @@ _min_copier_version: "9.6.0"
 # The template root is found here
 _subdirectory: 'project_{= flavor =}'
 
-# Don't generate the empty extension module stubs when updating: they would
-# show up next to the modules a project has by then.
+# Don't generate extension modules when updating: the empty stubs would show
+# up next to the modules a project has by then, and the module and state of
+# the app flavor are a starting point for development - later changes to them
+# must not reach (and conflict with) what a project made of them.
 # Also filter out local cruft (e.g. bytecode caches in a dirty template clone) -
 # Copier's default exclusions don't apply when _subdirectory is set.
 _exclude:
-  - '{!- if _copier_operation != "copy" !}_*/*_mod.py{!- endif !}'
+  - '{!- if _copier_operation != "copy" !}_*/*.py{!- endif !}'
   - '~*'
   - '*.py[co]'
   - '__pycache__'
@@ -258,11 +260,13 @@ _skip_if_exists:
   - docs/ref/states.rst
   - docs/ref/states/index.rst
   - README.rst
-  # The module and state of the app flavor are a starting point for
-  # development. Later changes to them must not reach (and conflict
-  # with) what a project made of them.
-  - "_modules/{= abbr_pysafe =}.py"
-  - "_states/{= abbr_pysafe =}.py"
+  # Existing extension modules survive a recopy (which is a copy to Copier,
+  # so the exclusion above does not apply).
+  # Never use answers in these patterns: when a project has deleted a file
+  # of the template, Copier renders them before any answer is loaded during
+  # an update (`_modules/{= abbr_pysafe =}.py` became `_modules/.py`).
+  - "_modules/*.py"
+  - "_states/*.py"
 
 _envops:
   block_start_string: '{!'
