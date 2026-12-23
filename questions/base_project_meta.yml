@@ -21,9 +21,13 @@ url:
     {!- if not url !}URL cannot be empty{!- endif !}
     {!- if "://" not in url -!}Does not look like a valid URL{!- endif !}
 
+# The three URLs below are only asked for when they cannot be derived, i.e.
+# when the project is not hosted on GitHub. Otherwise the derived default is
+# recorded without a prompt (`--data <name>=<url>` sets another one).
 source_url:
   type: str
   help: The project's repo URL
+  ask: '{= "github.com" not in url =}'
   default: >-
     {!- if "github.com" in url -!}
       {= url =}
@@ -37,6 +41,7 @@ source_url:
 tracker_url:
   type: str
   help: The project's issue tracker URL
+  ask: '{= "github.com" not in source_url =}'
   default: >-
     {!- if "github.com" in source_url -!}
       {= source_url =}/issues
@@ -58,9 +63,11 @@ deploy_docs:
     all events on default branch (rolling): rolling
   when: '{= "github.com" in source_url =}'
 
+# Without deployed docs, there is nothing to derive either.
 docs_url:
   type: str
   help: The project's documentation URL (optional)
+  ask: '{= "github.com" not in source_url or deploy_docs == "never" =}'
   default: >-
     {!- set repo_parts = (source_url.split("github.com/")[1:] | first | default("")).split("/") | select | list -!}
     {!- if deploy_docs != "never" and repo_parts | length > 1 -!}
@@ -70,8 +77,10 @@ docs_url:
     {!- if docs_url and "://" not in docs_url -!}Does not look like a valid URL
     {!- endif !}
 
+# Never asked: switch a project with `--data slsdoc_renderer=depth`.
 slsdoc_renderer:
   type: str
+  ask: false
   help: >-
     How `bin/slsdoc` renders the state documentation. `single` writes one page
     (`docs/ref/states.rst`), which is inserted into the readme as well. `depth`
@@ -99,13 +108,13 @@ salt_version:
   help: Minimum Salt version to support
   default: '3006'
 
-copyright_begin_init:
-  type: int
-  help: Copyright range beginning year
-  default: '{= "%Y" | strftime =}'
-  when: '{= copyright_begin_recorded is not defined =}'
-
+# Never asked: the first copy records the current year, later runs keep the
+# recorded answer. Set another year with `--data copyright_begin=<year>`.
+# Projects from before this was a recorded answer carry the year as
+# `copyright_begin_recorded`. Their first update reads it here and drops the
+# old key. Without this fallback, they would silently get the current year.
 copyright_begin:
   type: int
-  when: false
-  default: '{= copyright_begin_recorded if copyright_begin_recorded is defined else copyright_begin_init =}'
+  help: Copyright range beginning year
+  default: '{= copyright_begin_recorded if copyright_begin_recorded is defined else ("%Y" | strftime) =}'
+  ask: false

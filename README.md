@@ -4,6 +4,19 @@ A [Copier][copier-repo] template that initializes a project structure for develo
 
 It's an opinionated variant of the [official template-formula][template-formula] and began its life as a [Cookiecutter/Cruft template][cruft-template].
 
+## Questions that are not asked
+Copier records the following answers in `.copier-answers.yml` without asking for them (this needs Copier 9.19 or later):
+
+| Answer | Recorded value | Purpose |
+| --- | --- | --- |
+| `copyright_begin` | the current year | First year of the copyright range. |
+| `slsdoc_renderer` | `single` | How the state documentation is rendered: `single` writes one page, which is inserted into the readme as well, `depth` one page per directory of states. |
+| `settings_types` | `{}` | Named structure types that `settings_descriptions` entries refer to with `sub`. |
+| `settings_in_defaults` (`app` flavor) | `true` in a new project, `false` in one that predates the answer | Whether the settings are rendered into `parameters/defaults.yaml`. |
+| `source_url`, `tracker_url`, `docs_url` | derived from `url` | Only asked when the project is not hosted on GitHub (`docs_url` also when `deploy_docs` is `never`). |
+
+To set one, pass `--data <name>=<value>` to `copier copy` or `copier update`, or let Copier ask for it once with `--ask <name>`. A recorded value stays as it is, even when an answer it was derived from changes later.
+
 ## Migration from previous template
 ### `salt-template-formula`
 Template version `0.0.1` is identical to the last Cruft template.

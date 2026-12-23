@@ -187,10 +187,12 @@ settings_descriptions:
 #     desc: Describes a nested key inside each value the type applies to
 #   children_with_structured_values:
 #     sub: other_type_name
+# Never asked: edit the recorded answer or pass it in a data file.
 settings_types:
   type: yaml
   multiline: true
   default: '{}'
+  ask: false
   help: >
     Named structure types for repeated/keyed settings values, applied via
     `sub: <name>` in any description meta mapping: each direct child
@@ -235,8 +237,8 @@ _migrations:
 # | Copier settings for this template |
 # =====================================
 
-# Let's require a recent version
-_min_copier_version: "9.6.0"
+# Let's require a recent version (9.19.0: `ask` in questions)
+_min_copier_version: "9.19.0"
 
 # The template root is found here
 _subdirectory: 'project_{= flavor =}'

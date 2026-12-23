@@ -190,8 +190,11 @@ user_settings_descriptions:
     Description of per-user `user_settings` values, keys are flattened, values config for doc dump.
   when: '{= flavor == "app" =}'
 
+# Never asked: new projects record `true`, projects from before this answer
+# existed record `false` on their next update (set it with `--data`).
 settings_in_defaults:
   type: bool
+  ask: false
   help: >
     Render the formula settings (`settings` answer merged with the flavor defaults)
     into `parameters/defaults.yaml`, like the general/compose flavors do.
