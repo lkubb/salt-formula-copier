@@ -212,6 +212,11 @@ ignore_directives = [
 include_empty = true
 {!- if slsdoc_renderer == "depth" !}
 renderer = "depth"
+
+[tool.slsdoc.depth_renderer.single_opts]
+# No local table of contents on the pages. The docs theme shows
+# one next to each page and flags a second one as an error.
+description_template = "{text}\n"
 {!- else !}
 
 [tool.slsdoc.single_renderer]
