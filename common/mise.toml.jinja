@@ -1,0 +1,40 @@
+# Tools and tasks for working on this formula, managed by mise (https://mise.jdx.dev):
+#
+#   mise trust      # once, after reading this file
+#   mise install    # installs the tools and activates the Git hooks
+#   mise tasks      # lists what `mise run <task>` offers
+
+[tools]
+# The template needs its Jinja extensions next to Copier.
+copier = { version = "{= versions["copier"] =}", with = ["copier-template-extensions=={= versions["copier_template_extensions"] =}"] }
+"pipx:nox" = "{= versions["nox"] =}"
+prek = "{= versions["prek"] =}"
+uv = "{= versions["uv"] =}"
+
+[hooks]
+# Activate the Git hooks when setting up the repository (skipped in CI).
+# They call prek through mise, so they also work where the tools of this
+# project are not on the PATH (editors, Git clients).
+postinstall = 'test -n "$CI" || prek install --hook-command "mise exec -- prek" --install-hooks'
+
+[tasks.hooks]
+description = "Run the Git hooks on all files"
+run = "prek run --all-files"
+
+[tasks.docs]
+description = "Build the documentation and check its links"
+run = "nox -e docs"
+
+[tasks.docs-dev]
+description = "Serve the documentation and rebuild it when files change"
+run = "nox -e docs-dev"
+{!- if extmods !}
+
+[tasks.lint]
+description = "Lint the extension modules with Pylint"
+run = "nox -e lint-code"
+{!- endif !}
+
+[tasks.update]
+description = "Update the formula to the latest version of its template"
+run = "copier update --trust --skip-answered"

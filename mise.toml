@@ -1,0 +1,23 @@
+# Tools and tasks for working on this template, managed by mise (https://mise.jdx.dev).
+# Generated projects get their own configuration: common/mise.toml.jinja.
+# The versions of the tools both share are the ones in data/versions.yaml
+# (tests/test_versions.py checks that).
+
+[tools]
+# The template needs its Jinja extensions next to Copier.
+copier = { version = "9.19.2", with = ["copier-template-extensions==0.3.4"] }
+prek = "0.6.2"
+uv = "0.14.0"
+
+[hooks]
+# Activate the Git hooks when setting up the repository (skipped in CI).
+postinstall = 'test -n "$CI" || prek install --hook-command "mise exec -- prek" --install-hooks'
+
+[tasks.hooks]
+description = "Run the Git hooks on all files"
+run = "prek run --all-files"
+
+[tasks.test]
+description = "Run the tests of the Jinja extension, the migrations and slsdoc"
+# Python 3.11 is the oldest version generated projects support.
+run = "uvx --python 3.11 --with pyyaml --with jinja2 --with packaging pytest tests/"

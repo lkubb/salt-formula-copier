@@ -1,4 +1,5 @@
 import re
+import tomllib
 
 import jinja2
 import pytest
@@ -13,7 +14,10 @@ TEMPLATES = (
     "common/.pre-commit-config.yaml.jinja",
     "common/pyproject.toml.jinja",
     "common/noxfile.py.jinja",
+    "common/mise.toml.jinja",
 )
+# Tools the template itself shares with generated projects (mise.toml).
+OWN_TOOLS = ("copier", "prek", "uv")
 # Hook repositories the template itself shares with generated projects.
 OWN_HOOKS = {
     "https://github.com/pre-commit/pre-commit-hooks": "pre_commit_hooks",
@@ -93,3 +97,52 @@ def test_own_hooks_are_pinned_to_the_same_releases(versions):
         commit, version = versions[name].split("  # ")
         assert own[repo] == commit, name
         assert f"rev: {commit}  # {version}\n" in config, name
+
+
+def _render_mise(formula, **context):
+    env = jinja2.Environment(
+        extensions=[formula.ToolVersions],
+        block_start_string="{!",
+        block_end_string="!}",
+        variable_start_string="{=",
+        variable_end_string="=}",
+        comment_start_string="{@",
+        comment_end_string="@}",
+        undefined=jinja2.StrictUndefined,
+    )
+    text = (REPO_ROOT / "common" / "mise.toml.jinja").read_text(encoding="utf-8")
+    return tomllib.loads(env.from_string(text).render(**context))
+
+
+def _tool(spec):
+    if isinstance(spec, str):
+        return spec, []
+    return spec["version"], spec.get("with", [])
+
+
+@pytest.mark.parametrize("extmods", ([], ["execution", "state"]))
+def test_generated_tools_and_tasks(formula, versions, extmods):
+    config = _render_mise(formula, extmods=extmods)
+    tools = {name: _tool(spec) for name, spec in config["tools"].items()}
+    extensions = f"copier-template-extensions=={versions['copier_template_extensions']}"
+    assert tools == {
+        "copier": (versions["copier"], [extensions]),
+        "pipx:nox": (versions["nox"], []),
+        "prek": (versions["prek"], []),
+        "uv": (versions["uv"], []),
+    }
+    # Pylint only runs on extension modules, the session has
+    # nothing to check in a formula without any.
+    assert ("lint" in config["tasks"]) is bool(extmods)
+    assert {"hooks", "docs", "docs-dev", "update"} <= set(config["tasks"])
+    # The template loads its own Jinja extensions.
+    assert "--trust" in config["tasks"]["update"]["run"]
+
+
+def test_own_tools_are_pinned_to_the_same_releases(formula, versions):
+    # The template's own mise configuration is not rendered either.
+    own = tomllib.loads((REPO_ROOT / "mise.toml").read_text(encoding="utf-8"))
+    generated = _render_mise(formula, extmods=[])
+    for name in OWN_TOOLS:
+        assert _tool(own["tools"][name]) == _tool(generated["tools"][name]), name
+    assert own["hooks"] == generated["hooks"]

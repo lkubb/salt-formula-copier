@@ -85,6 +85,10 @@ celerybeat-schedule
 # dotenv
 .env
 
+# mise: settings of a single checkout
+mise.local.toml
+mise.*.local.toml
+
 # virtualenv
 .venv
 venv/

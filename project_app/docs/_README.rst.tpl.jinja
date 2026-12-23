@@ -125,14 +125,17 @@ Git hooks
 ^^^^^^^^^
 
 Git hooks are configured for this formula, which you may optionally use to ease the steps involved in submitting your changes.
-First install `prek <https://prek.j178.dev/>`_, then run ``prek install`` and
-now the hooks will run automatically on each ``git commit``.
+With `mise <https://mise.jdx.dev/>`_, ``mise install`` provides the tools this formula is developed with
+and activates the hooks. They then run automatically on each ``git commit``.
 
 .. code-block:: console
 
-  $ prek install
-  Installed Git hook at `.git/hooks/pre-commit`
+  $ mise trust
+  $ mise install
 
+``mise tasks`` lists what else it can run, for example the documentation build.
+
+Without mise, install `prek <https://prek.j178.dev/>`_ and run ``prek install``.
 `pre-commit <https://pre-commit.com/>`_ runs the same configuration, if you prefer it or prek is not available for your platform.
 
 State documentation

@@ -56,6 +56,19 @@ sphinx: '9.0.4'
 uv: '0.14.0'
 
 ###########################################################
+#  Tools (mise.toml), together with nox and uv above
+###########################################################
+
+# renovate: datasource=pypi depName=copier depType=dev
+copier: '9.19.2'
+
+# renovate: datasource=pypi depName=copier-template-extensions depType=dev
+copier_template_extensions: '0.3.4'
+
+# renovate: datasource=github-releases depName=j178/prek depType=dev
+prek: '0.6.2'
+
+###########################################################
 #  Misc
 ###########################################################
 
