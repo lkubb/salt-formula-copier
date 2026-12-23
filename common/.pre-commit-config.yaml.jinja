@@ -31,7 +31,9 @@ repos:
       - id: end-of-file-fixer
         priority: 30
         groups: [fmt]
+{!- if slsdoc_renderer != "depth" !}
         exclude: docs/ref/states\.rst$
+{!- endif !}
       - id: check-merge-conflict
         priority: 100
         groups: [lint]
@@ -177,7 +179,11 @@ repos:
   - repo: local
     hooks:
       - id: render_readme
+{!- if slsdoc_renderer == "depth" !}
+        name: Render README.rst from README.rst.tpl
+{!- else !}
         name: Render available states in README.rst.tpl
+{!- endif !}
         priority: 97
         groups: [fmt]
         entry: ./bin/render_readme

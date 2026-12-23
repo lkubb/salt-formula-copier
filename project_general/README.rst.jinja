@@ -41,9 +41,17 @@ Configuration
 -------------
 An example pillar is provided, please see `pillar.example`. Note that you do not need to specify everything by pillar. Often, it's much easier and less resource-heavy to use the ``parameters/<grain>/<value>.yaml`` files for non-sensitive settings. The underlying logic is explained in `map.jinja`.
 
+{!- if slsdoc_renderer == "depth" !}
+
+States
+------
+The states of this formula are documented on separate pages, one for each directory of states: see `docs/ref/states <docs/ref/states>`_.
+{!- else !}
+
 States
 ------
 Need to be rendered still.
+{!- endif !}
 
 Contributing to this repo
 -------------------------

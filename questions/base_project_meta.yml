@@ -70,6 +70,18 @@ docs_url:
     {!- if docs_url and "://" not in docs_url -!}Does not look like a valid URL
     {!- endif !}
 
+slsdoc_renderer:
+  type: str
+  help: >-
+    How `bin/slsdoc` renders the state documentation. `single` writes one page
+    (`docs/ref/states.rst`), which is inserted into the readme as well. `depth`
+    writes one page per directory of states (`docs/ref/states/`) and suits
+    formulae with a lot of states: the readme only links to them.
+  default: single
+  choices:
+    one page, also inserted into the readme: single
+    one page per directory of states: depth
+
 description:
   type: str
   help: A summary for project metadata and the readme

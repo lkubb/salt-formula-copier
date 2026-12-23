@@ -1,5 +1,14 @@
 #!/usr/bin/env sh
 
+{!- if slsdoc_renderer == "depth" !}
+
+# This renders the readme from its template. The states are documented
+# on separate pages (docs/ref/states/), there is nothing to insert.
+repo_root="$(git rev-parse --show-toplevel)"
+
+cp "$repo_root/docs/_README.rst.tpl" "$repo_root/README.rst"
+{!- else !}
+
 # This inserts the rendered state docs into the readme.
 # Avoids issues with rendering the final readme on Gitea etc.
 repo_root="$(git rev-parse --show-toplevel)"
@@ -8,3 +17,4 @@ sed -n '/^.. state::/{ N;d; };p' "$repo_root/docs/ref/states.rst" | sed "/<INSER
   s/<INSERT_STATES>//g
   r /dev/stdin
 }" "$repo_root/docs/_README.rst.tpl" > "$repo_root/README.rst"
+{!- endif !}

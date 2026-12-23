@@ -95,7 +95,15 @@ to the user's config dir for every user that has it enabled (see ``user.dotconfi
 The URL list above is in descending priority. This means user-specific configuration from wider scopes will be overridden by more system-specific general configuration.
 {!- endif !}
 
+{!- if slsdoc_renderer == "depth" !}
+
+States
+------
+The states of this formula are documented on separate pages, one for each directory of states: see `docs/ref/states <docs/ref/states>`_.
+{!- else !}
+
 <INSERT_STATES>
+{!- endif !}
 
 Development
 -----------

@@ -210,6 +210,9 @@ ignore_directives = [
 
 [tool.slsdoc]
 include_empty = true
+{!- if slsdoc_renderer == "depth" !}
+renderer = "depth"
+{!- else !}
 
 [tool.slsdoc.single_renderer]
 header = "States"
@@ -224,6 +227,7 @@ main_heading_char = "-"
 sub_heading_char = "{= "~" if flavor == "app" else "^" =}"
 literal_sub_heading = true
 state_rst_directive = "state"
+{!- endif !}
 
 [tool.setuptools.packages.find]
 where = []
